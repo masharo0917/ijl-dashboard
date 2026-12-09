@@ -1,0 +1,1876 @@
+<!DOCTYPE html>
+<html lang="ja" data-doc-kind="tool" data-pop="mint">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IJL 2026 秋季レギュラーシーズン サバイバー成績ダッシュボード</title>
+<script>
+/* 表示の切り替え（1/2）：描画の前に、差し色とナイトモードを反映する（ちらつき防止）。
+   選んだ内容は端末に残す。残っていなければ、差し色は <html data-pop> の既定値、
+   明るさは端末の設定（ライト／ダーク）に合わせる。 */
+(function(){
+  var r=document.documentElement,k="docs.display.";
+  function get(n){try{return localStorage.getItem(k+n);}catch(e){return null;}}
+  var pop=get("pop"),theme=get("theme");
+  if(pop)r.setAttribute("data-pop",pop);
+  var dark=theme?theme==="dark":(window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches);
+  r.setAttribute("data-mode",dark?"dark":"light");
+})();
+</script>
+<script>document.documentElement.setAttribute("data-pop","mint");</script>
+<style>
+/* ============================================================
+   資料テンプレート（単一ファイル・外部依存なし）
+   色・余白・書体はすべて :root の変数で制御する。
+   個別要素への style 属性での色指定はしない。
+   ============================================================ */
+
+:root{
+  /* 地と文字 */
+  --paper:#F4F3EF;
+  --surface:#FFFFFF;
+  --ink:#16171A;
+  --ink-2:#54585F;
+  --ink-3:#878B93;
+  --line:#E4E2DB;
+  --line-soft:#EFEEE9;
+
+  /* 構造色（藍鉄青）：見出し・番号・罫・リンク */
+  --accent:#1B4A57;
+  --accent-deep:#12343E;
+  --accent-tint:#EBF2F4;
+  --accent-line:#C3D7DC;
+  --on-accent:#FFFFFF;   /* 構造色の面に載せる文字 */
+  --toast:#16171A;       /* 通知・用語ヒントの地 */
+
+  /* 状態色：意味を持つときだけ使う */
+  --ok:#1C7A4B;      --ok-tint:#E9F5EE;      --ok-line:#BCDFCB;
+  --warn:#8F5F12;    --warn-tint:#FAF1DF;    --warn-line:#E6D2A8;
+  --danger:#B3261E;  --danger-tint:#FBECEA;  --danger-line:#EFC7C2;
+
+  /* 書体：BIZ UDPゴシックに統一する。明朝は使わない。
+     見出しと本文の差は「太さ・大きさ・字間」で作る（書体では作らない）。 */
+  --gothic:"BIZ UDPGothic","BIZ UDPゴシック","Hiragino Sans","Yu Gothic","YuGothic","Noto Sans JP","Meiryo",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Consolas,"BIZ UDGothic",monospace;
+
+  /* 寸法 */
+  --page:1280px;         /* ページ全体の最大幅 */
+  --nav:232px;           /* 目次（左サイド）の幅 */
+  --gutter:52px;         /* 目次と本文の間 */
+  --measure:800px;       /* 本文の最大行長 */
+  --measure-wide:1040px; /* 表紙タイトル・リード文の最大幅 */
+  --indent:64px;         /* 章番号の吊り下げ幅 */
+  --radius:6px;
+}
+
+*,*::before,*::after{box-sizing:border-box}
+
+html{
+  scroll-behavior:smooth;
+  -webkit-text-size-adjust:100%;
+}
+body{
+  margin:0;
+  background:var(--paper);
+  color:var(--ink);
+  font-family:var(--gothic);
+  font-size:16px;
+  line-height:1.9;
+  letter-spacing:.01em;
+  font-feature-settings:"palt" 1;
+  -webkit-font-smoothing:antialiased;
+}
+img{max-width:100%;height:auto}
+a{color:var(--accent);text-underline-offset:.22em;text-decoration-thickness:1px}
+a:hover{color:var(--accent-deep)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:2px}
+
+/* 日本語の折り返し制御。
+   .nb を付けた範囲は途中で改行しない（「被／災」のような不自然な分割を防ぐ）。 */
+.nb{white-space:nowrap}
+
+/* ============================================================
+   共通部品（本文・箇条書き・コード・表・バッジ・注意ブロック）
+   読み物資料・手順書・ツールのどの雛形でも同じ見え方にする。
+   ============================================================ */
+
+/* 資料の区分ラベル */
+.eyebrow{
+  display:inline-flex;align-items:center;gap:12px;
+  margin:0;
+  font-size:12px;font-weight:700;line-height:1;
+  letter-spacing:.24em;color:var(--accent);
+}
+.eyebrow::before{content:"";width:32px;height:1px;background:var(--accent-line)}
+
+/* ------------------------------------------------------------
+   本文と箇条書き
+   ------------------------------------------------------------ */
+p{margin:0 0 16px;max-width:var(--measure)}
+.muted{color:var(--ink-3);font-size:14.5px}
+strong{font-weight:700}
+.em-key{color:var(--danger);font-weight:700}
+
+/* 箇条書き */
+.bul,.num{margin:0 0 18px;padding-left:0;max-width:var(--measure)}
+.bul{list-style:none}
+.bul li{position:relative;padding-left:20px;margin-bottom:7px}
+.bul li::before{
+  content:"";position:absolute;left:2px;top:.92em;
+  width:6px;height:1px;background:var(--accent);
+}
+.bul .bul{margin:7px 0 0}
+.num{list-style:none;counter-reset:n}
+.num li{position:relative;padding-left:32px;margin-bottom:9px;counter-increment:n}
+.num li::before{
+  content:counter(n,decimal-leading-zero);
+  position:absolute;left:0;top:.1em;
+  font-size:12px;font-weight:700;
+  letter-spacing:.04em;color:var(--accent);
+  font-feature-settings:"tnum" 1;
+}
+
+/* コード・識別子（等幅は識別子と数値の役割にだけ使う） */
+code{
+  font-family:var(--mono);font-size:13.5px;
+  background:var(--accent-tint);color:var(--accent-deep);
+  padding:2px 6px;border-radius:4px;
+  letter-spacing:0;
+}
+pre.code{
+  margin:0 0 20px;padding:18px 20px;
+  background:#14161A;color:#E7E9EC;
+  border-radius:var(--radius);
+  font-family:var(--mono);font-size:13px;line-height:1.85;
+  letter-spacing:0;
+  overflow-x:auto;
+  white-space:pre;
+}
+pre.code code{background:none;color:inherit;padding:0}
+
+/* コードのコピーボタン（JS有効時に付与される） */
+.codeblock{position:relative;margin:0 0 20px}
+.codeblock pre.code{margin:0}
+.copy-btn{
+  position:absolute;right:10px;top:10px;
+  padding:4px 11px;border-radius:999px;
+  background:rgba(255,255,255,.12);color:#E7E9EC;
+  border:1px solid rgba(255,255,255,.28);
+  font-family:var(--gothic);font-size:11.5px;font-weight:700;
+  line-height:1.6;cursor:pointer;
+}
+.copy-btn:hover{background:rgba(255,255,255,.22)}
+.copy-btn.is-done{background:var(--ok);border-color:var(--ok);color:#fff}
+
+/* 区切り */
+.rule{border:0;border-top:1px solid var(--line);margin:34px 0}
+
+/* ------------------------------------------------------------
+   表
+   ------------------------------------------------------------ */
+.table-wrap{overflow-x:auto;margin:0 0 22px}
+table.data{
+  width:100%;border-collapse:collapse;
+  font-size:14.5px;line-height:1.75;
+}
+table.data th,table.data td{
+  padding:12px 14px;text-align:left;vertical-align:top;
+}
+table.data thead th{
+  color:var(--accent-deep);
+  font-size:12.5px;font-weight:700;letter-spacing:.08em;
+  white-space:nowrap;
+  border-bottom:2px solid var(--accent);
+}
+table.data tbody td{border-bottom:1px solid var(--line-soft)}
+table.data tbody tr:last-child td{border-bottom:1px solid var(--line)}
+table.data tbody tr.is-key{background:var(--accent-tint)}
+table.data tbody tr.is-key td{border-bottom-color:var(--accent-line)}
+.nw,table.data td.nw,table.data th.nw{white-space:nowrap}
+
+/* ------------------------------------------------------------
+   バッジ
+   ------------------------------------------------------------ */
+.badge{
+  display:inline-flex;align-items:center;
+  font-family:var(--gothic);
+  font-size:12.5px;font-weight:700;line-height:1.6;
+  letter-spacing:.04em;
+  padding:2px 10px;border-radius:999px;
+  border:1px solid transparent;white-space:nowrap;
+}
+.badge-ok{background:var(--ok-tint);color:var(--ok);border-color:var(--ok-line)}
+.badge-warn{background:var(--warn-tint);color:var(--warn);border-color:var(--warn-line)}
+.badge-danger{background:var(--danger-tint);color:var(--danger);border-color:var(--danger-line)}
+.badge-info{background:var(--accent-tint);color:var(--accent);border-color:var(--accent-line)}
+.badge-mute{background:#F2F2EF;color:var(--ink-3);border-color:var(--line)}
+
+/* ------------------------------------------------------------
+   注意ブロック
+   ------------------------------------------------------------ */
+.alert{
+  margin:0 0 22px;padding:18px 22px 20px;
+  border:1px solid var(--line);
+  border-left:3px solid var(--ink-3);
+  border-radius:0 var(--radius) var(--radius) 0;
+  background:var(--surface);
+  max-width:var(--measure-wide);
+}
+.alert > :last-child{margin-bottom:0}
+.alert p,.alert li{font-size:14.5px}
+.a-title{
+  display:flex;align-items:center;gap:9px;
+  font-weight:700;font-size:15px;line-height:1.6;letter-spacing:.02em;
+  margin:0 0 8px;
+}
+.a-title .mark{
+  display:inline-flex;align-items:center;justify-content:center;
+  width:19px;height:19px;border-radius:50%;
+  font-size:12px;font-weight:700;line-height:1;
+  color:#fff;flex:0 0 auto;
+}
+.alert-danger{background:var(--danger-tint);border-color:var(--danger-line);border-left-color:var(--danger)}
+.alert-danger .a-title{color:var(--danger)}
+.alert-danger .mark{background:var(--danger)}
+.alert-warn{background:var(--warn-tint);border-color:var(--warn-line);border-left-color:var(--warn)}
+.alert-warn .a-title{color:var(--warn)}
+.alert-warn .mark{background:var(--warn)}
+.alert-ok{background:var(--ok-tint);border-color:var(--ok-line);border-left-color:var(--ok)}
+.alert-ok .a-title{color:var(--ok)}
+.alert-ok .mark{background:var(--ok)}
+.alert-info{background:var(--accent-tint);border-color:var(--accent-line);border-left-color:var(--accent)}
+.alert-info .a-title{color:var(--accent)}
+.alert-info .mark{background:var(--accent)}
+
+
+/* ============================================================
+   ツール（tool）固有の部品
+   章立て・目次を持たず、「操作する画面」として組む。
+   資料ではないため .sec / .topnav / .sidenav は使わない。
+
+   読み物資料・手順書と違い、ツールは「使うもの」なので
+   差し色（--pop）・角丸・影・動きで、操作の手応えと状態の変化を伝える。
+   ============================================================ */
+
+:root{
+  --page:1440px;
+  --panel-min:320px;
+
+  /* 差し色：選択・進捗・注目点にだけ使う。状態色（ok/warn/danger）の代わりにしない。
+     文字に使うときは --pop-ink、差し色の面に載せる文字は --pop-on */
+  --pop:#FF6B4A;
+  --pop-tint:#FFF0EB;
+  --pop-ink:#B8401F;
+  --pop-on:#FFFFFF;
+
+  /* 立体感と動き */
+  --radius-card:14px;
+  --shadow-1:0 1px 2px rgba(18,52,62,.06),0 4px 14px rgba(18,52,62,.06);
+  --shadow-2:0 2px 4px rgba(18,52,62,.08),0 14px 30px rgba(18,52,62,.14);
+  --ease:cubic-bezier(.2,.8,.2,1);
+  --tabbar-h:0px;          /* タブバーの高さ（JSが設定する。進捗表示の貼り付き位置に使う） */
+}
+
+.app{max-width:var(--page);margin:0 auto;padding:0 24px 72px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ------------------------------------------------------------
+   ヘッダー（何をするツールかを1画面で伝える）
+   ------------------------------------------------------------ */
+.app-head{position:relative;padding:36px 0 22px}
+.app-head .eyebrow::before{height:2px;border-radius:2px;background:var(--pop);transition:background-color .3s}
+.app-title{
+  margin:14px 0 0;
+  font-size:clamp(23px,2.4vw,30px);font-weight:700;line-height:1.45;
+  letter-spacing:.01em;
+  word-break:auto-phrase;
+}
+.app-lede{
+  margin:12px 0 0;max-width:var(--measure-wide);
+  color:var(--ink-2);font-size:15px;
+}
+
+
+/* 使い方（既定では閉じておく。画面を開いたときに操作の欄がすぐ見えるようにするため） */
+.help{
+  margin:20px 0 0;padding:0;
+  border:1px solid var(--line);border-radius:var(--radius-card);
+  background:var(--surface);box-shadow:var(--shadow-1);
+  max-width:var(--measure-wide);
+}
+.help > summary{
+  display:flex;align-items:center;gap:10px;
+  padding:12px 18px;cursor:pointer;list-style:none;
+  font-size:13.5px;font-weight:700;color:var(--accent);
+  letter-spacing:.04em;
+}
+.help > summary::-webkit-details-marker{display:none}
+.help > summary::before{
+  content:"";flex:none;width:7px;height:7px;margin:0 2px 0 1px;
+  border-right:2px solid var(--accent-line);border-bottom:2px solid var(--accent-line);
+  transform:rotate(-45deg);transition:transform .25s var(--ease);
+}
+.help[open] > summary::before{transform:rotate(45deg)}
+.help-badge{
+  flex:none;white-space:nowrap;
+  font-size:11px;font-weight:700;letter-spacing:.04em;line-height:1.6;
+  padding:0 9px;border-radius:999px;background:var(--pop);color:var(--pop-on);
+}
+.help-body{padding:0 18px 16px}
+.help-body > :last-child{margin-bottom:0}
+.help-body p,.help-body li{font-size:14px}
+
+/* ------------------------------------------------------------
+   進捗表示（ステップの丸。終わったものは緑とチェック、いまは差し色の波紋）
+   ------------------------------------------------------------ */
+.stepper{
+  list-style:none;position:relative;
+  display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));
+  margin:18px 0 0;padding:12px 6px 10px;
+  border:1px solid var(--line);border-radius:var(--radius-card);
+  background:color-mix(in srgb,var(--surface) 94%,transparent);box-shadow:var(--shadow-1);
+}
+@media (min-width:761px){
+  .stepper{position:sticky;top:calc(var(--tabbar-h) + 8px);z-index:20;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+}
+.stepper .sp-track{
+  position:absolute;top:28px;height:4px;border-radius:4px;overflow:hidden;
+  left:calc(50% / var(--n,3));right:calc(50% / var(--n,3));background:var(--line);
+}
+.stepper .sp-track i{display:block;width:0;height:100%;border-radius:4px;background:var(--pop);transition:width .6s var(--ease)}
+.stepper li{position:relative;z-index:1}
+.stepper button{
+  width:100%;padding:0 4px;border:0;background:none;cursor:pointer;
+  display:flex;flex-direction:column;align-items:center;gap:4px;
+  font-family:var(--gothic);color:var(--ink);line-height:1.5;
+}
+.sp-node{
+  position:relative;display:grid;place-items:center;
+  width:36px;height:36px;border-radius:50%;
+  border:2px solid var(--line);background:var(--surface);
+  font-size:14px;font-weight:700;color:var(--ink-3);
+  font-feature-settings:"tnum" 1;
+  transition:background-color .35s,border-color .35s,color .35s,transform .35s var(--ease);
+}
+.sp-node svg{position:absolute;width:18px;height:18px}
+.sp-node svg path{fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:24;stroke-dashoffset:24;transition:stroke-dashoffset .45s .15s var(--ease)}
+.stepper li.is-done .sp-node{background:var(--ok);border-color:var(--ok);color:transparent}
+.stepper li.is-done .sp-node svg path{stroke-dashoffset:0}
+.stepper li.is-current .sp-node{border-color:var(--pop);color:var(--pop-ink);transform:scale(1.08)}
+.stepper li.is-current .sp-node::after{
+  content:"";position:absolute;inset:-6px;border-radius:50%;border:2px solid var(--pop);
+  animation:sp-ring 1.8s var(--ease) infinite;
+}
+@keyframes sp-ring{from{transform:scale(.85);opacity:.8}to{transform:scale(1.3);opacity:0}}
+.stepper button:hover .sp-node{transform:scale(1.08)}
+.sp-label{font-size:12.5px;font-weight:700;letter-spacing:.04em}
+.sp-sub{font-size:11px;color:var(--ink-3)}
+.stepper li.is-todo .sp-label{color:var(--ink-3)}
+.stepper li.is-current .sp-sub{color:var(--pop-ink);font-weight:700}
+
+/* ------------------------------------------------------------
+   操作パネル
+   ------------------------------------------------------------ */
+.app-main{
+  display:grid;grid-template-columns:minmax(0,1fr);
+  gap:18px;margin-top:18px;align-items:start;
+}
+.panel{
+  border:1px solid var(--line);border-radius:var(--radius-card);
+  background:var(--surface);overflow:hidden;
+  box-shadow:var(--shadow-1);
+  scroll-margin-top:calc(var(--tabbar-h) + 110px);
+  transition:box-shadow .3s var(--ease);
+}
+.panel:hover{box-shadow:var(--shadow-2)}
+.panel-head{
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  padding:11px 18px;
+  background:var(--accent-tint);border-bottom:1px solid var(--accent-line);
+}
+.panel-title{
+  margin:0 auto 0 0;
+  font-size:14px;font-weight:700;letter-spacing:.04em;color:var(--accent-deep);
+}
+.panel-body{padding:18px}
+.panel-body > :last-child{margin-bottom:0}
+
+/* ------------------------------------------------------------
+   入力欄
+   ------------------------------------------------------------ */
+.field{margin:0 0 16px}
+.field > label,.field-label{
+  display:block;margin:0 0 6px;
+  font-size:12px;font-weight:700;letter-spacing:.1em;color:var(--ink-3);
+}
+.field input[type="text"],.field input[type="number"],.field select,.field textarea{
+  width:100%;padding:9px 12px;
+  border:1px solid var(--line);border-radius:8px;
+  background:var(--surface);color:var(--ink);
+  font-family:var(--gothic);font-size:14.5px;line-height:1.7;
+  transition:border-color .2s,box-shadow .2s;
+}
+.field textarea{min-height:150px;resize:vertical;font-family:var(--mono);font-size:13px;letter-spacing:0}
+.field input:focus,.field select:focus,.field textarea:focus{
+  border-color:var(--accent);outline:none;box-shadow:0 0 0 3px var(--accent-tint);
+}
+.field-note{margin:6px 0 0;font-size:12.5px;color:var(--ink-3);line-height:1.7}
+.checks{display:flex;flex-wrap:wrap;gap:8px 18px;margin:0 0 16px}
+.checks label{display:inline-flex;align-items:center;gap:7px;font-size:14px}
+.checks input{width:15px;height:15px;margin:0;accent-color:var(--accent)}
+
+/* ファイルの受け取り：重ねると点線が流れ、アイコンが持ち上がる */
+.drop{
+  margin:0 0 16px;padding:20px 18px;text-align:center;
+  border:1.5px dashed var(--accent-line);border-radius:12px;
+  background-color:var(--accent-tint);color:var(--ink-2);
+  font-size:14px;line-height:1.8;cursor:pointer;
+  transition:border-color .2s,background-color .25s,transform .25s var(--ease);
+}
+.drop:hover{border-color:var(--accent)}
+.drop-ico{
+  display:grid;place-items:center;width:42px;height:42px;margin:0 auto 6px;
+  border-radius:12px;background:var(--surface);color:var(--accent);
+  transition:transform .35s var(--ease),background-color .25s,color .25s;
+}
+.drop:hover .drop-ico{transform:translateY(-3px)}
+.drop-main{display:block;font-weight:700;color:var(--ink)}
+.drop-sub{display:block;font-size:12px;color:var(--ink-3)}
+.drop.is-over{
+  border-color:transparent;background-color:var(--pop-tint);transform:scale(1.012);
+  background-image:linear-gradient(90deg,var(--pop) 50%,transparent 0),linear-gradient(90deg,var(--pop) 50%,transparent 0),linear-gradient(0deg,var(--pop) 50%,transparent 0),linear-gradient(0deg,var(--pop) 50%,transparent 0);
+  background-repeat:repeat-x,repeat-x,repeat-y,repeat-y;
+  background-size:14px 2px,14px 2px,2px 14px,2px 14px;
+  background-position:0 0,0 100%,0 0,100% 0;
+  animation:drop-ants .6s linear infinite;
+}
+@keyframes drop-ants{to{background-position:14px 0,-14px 100%,0 -14px,100% 14px}}
+.drop.is-over .drop-ico{transform:translateY(-8px) rotate(-6deg);background:var(--pop);color:var(--pop-on)}
+
+/* 新しく現れた要素を滑り込ませる（JSで .slide-in を付け直す） */
+.slide-in{animation:slide-in .45s var(--ease) both}
+@keyframes slide-in{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:none}}
+
+/* ------------------------------------------------------------
+   ボタン
+   ------------------------------------------------------------ */
+.btn-row{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 4px}
+.btn{
+  position:relative;overflow:hidden;
+  padding:9px 20px;border-radius:999px;
+  border:1px solid var(--line);background:var(--surface);color:var(--ink);
+  font-family:var(--gothic);font-size:14px;font-weight:700;line-height:1.6;
+  letter-spacing:.02em;cursor:pointer;
+  transition:transform .2s var(--ease),box-shadow .2s,background-color .2s,border-color .2s,color .2s;
+}
+.btn:hover:not(:disabled){border-color:var(--accent-line);color:var(--accent);transform:translateY(-1px);box-shadow:var(--shadow-1)}
+.btn:active:not(:disabled){transform:translateY(1px);box-shadow:none}
+.btn-main{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn-main:hover:not(:disabled){background:var(--accent-deep);border-color:var(--accent-deep);color:var(--on-accent);box-shadow:0 8px 18px rgba(27,74,87,.25)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+/* 押せるようになった瞬間に1回だけ弾む */
+.btn-main.is-ready{animation:btn-ready .6s var(--ease)}
+.btn-main.is-ready::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;animation:btn-glow 1.1s .1s var(--ease) both}
+@keyframes btn-ready{0%{transform:scale(.96)}60%{transform:scale(1.04)}100%{transform:scale(1)}}
+@keyframes btn-glow{from{box-shadow:0 0 0 0 var(--pop)}to{box-shadow:0 0 0 14px rgba(0,0,0,0)}}
+/* 押したときに下端を進捗線が走る */
+.btn .btn-prog{position:absolute;left:0;bottom:0;width:0;height:3px;background:var(--pop);pointer-events:none}
+.btn.is-busy .btn-prog{animation:btn-prog .7s var(--ease) forwards}
+@keyframes btn-prog{to{width:100%}}
+
+/* サンプルで試す（実データなしで操作を体験させる） */
+.sample-row{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:0 0 14px}
+.btn-sample{
+  display:inline-flex;align-items:center;gap:6px;
+  padding:7px 16px;border:0;border-radius:999px;
+  background:var(--pop);color:var(--pop-on);
+  font-family:var(--gothic);font-size:13px;font-weight:700;letter-spacing:.04em;line-height:1.6;
+  box-shadow:0 3px 10px rgba(0,0,0,.12);cursor:pointer;
+  transition:transform .2s var(--ease),box-shadow .2s,background-color .3s;
+}
+.btn-sample:hover{transform:translateY(-2px);box-shadow:0 8px 18px rgba(0,0,0,.16)}
+.btn-sample:active{transform:translateY(1px) scale(.98)}
+.btn-sample .sparkle{display:inline-block;animation:sparkle 1.8s infinite}
+@keyframes sparkle{50%{transform:scale(1.25) rotate(15deg)}}
+.sample-hint{font-size:12.5px;color:var(--ink-3)}
+.sample-ribbon{
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;
+  margin:0 0 14px;padding:8px 14px;border-radius:12px;
+  background:var(--pop-tint);color:var(--pop-ink);
+  font-size:13px;font-weight:700;
+}
+.sample-ribbon:not([hidden]){animation:slide-in .4s var(--ease)}
+.sample-ribbon button{border:0;background:none;color:var(--pop-ink);text-decoration:underline;font-family:var(--gothic);font-size:12.5px;font-weight:700;cursor:pointer}
+.sample-row[hidden],.sample-ribbon[hidden]{display:none}
+
+/* ------------------------------------------------------------
+   結果と状態表示
+   ------------------------------------------------------------ */
+.status{
+  display:flex;align-items:center;gap:8px;
+  margin:14px 0 0;padding:9px 14px;border-radius:10px;
+  border:1px solid var(--line);background:var(--line-soft);
+  font-size:13.5px;line-height:1.7;color:var(--ink-2);
+  transition:background-color .3s,border-color .3s,color .3s;
+}
+.status.is-ok{background:var(--ok-tint);border-color:var(--ok-line);color:var(--ok)}
+.status.is-warn{background:var(--warn-tint);border-color:var(--warn-line);color:var(--warn)}
+.status.is-danger{background:var(--danger-tint);border-color:var(--danger-line);color:var(--danger)}
+
+.out{
+  margin:0;padding:14px 16px;
+  border:1px solid var(--line);border-radius:12px;
+  background:#14161A;color:#E7E9EC;
+  font-family:var(--mono);font-size:13px;line-height:1.8;letter-spacing:0;
+  max-height:60vh;overflow:auto;white-space:pre-wrap;word-break:break-all;
+}
+.out:empty{display:none}
+
+.counts{
+  display:flex;flex-wrap:wrap;gap:10px;margin:0 0 12px;
+}
+.count{
+  flex:1 1 120px;padding:12px 14px;
+  border:1px solid var(--line);border-radius:12px;background:var(--surface);
+}
+.count dt{margin:0;font-size:11px;font-weight:700;letter-spacing:.12em;color:var(--ink-3)}
+.count dd{
+  margin:4px 0 0;font-size:22px;font-weight:700;line-height:1.3;color:var(--accent);
+  font-feature-settings:"tnum" 1;
+}
+.count dd.bump{animation:count-bump .5s var(--ease)}
+@keyframes count-bump{40%{transform:translateY(-2px);color:var(--pop-ink)}}
+
+/* 入力と出力の増減バー（何件入れて何件出たかを長さで見せる） */
+.flowbar{display:grid;gap:4px;margin:0 0 16px;padding:10px 14px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.flowbar[hidden]{display:none}
+.fl-row{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--ink-2)}
+.fl-row b{font-family:var(--mono);color:var(--ink);letter-spacing:0}
+.fl-bar{height:10px;border-radius:6px;background:var(--line-soft);overflow:hidden}
+.fl-bar i{display:block;width:0;height:100%;border-radius:6px;background:var(--accent-line);transition:width 1s var(--ease)}
+.fl-bar.is-out i{background:var(--pop)}
+
+/* 完了通知（右下。5秒で消える。結果は必ず画面上の .status / .counts にも残す） */
+.toasts{position:fixed;right:16px;bottom:16px;z-index:60;display:grid;gap:8px;width:min(380px,calc(100vw - 32px));pointer-events:none}
+.toast{
+  position:relative;overflow:hidden;pointer-events:auto;
+  display:flex;align-items:flex-start;gap:10px;
+  padding:12px 14px 14px;border-radius:14px;
+  background:var(--toast);color:#fff;box-shadow:var(--shadow-2);
+  font-size:13.5px;line-height:1.6;
+  animation:toast-in .45s var(--ease);
+}
+.toast.is-out{animation:toast-out .35s var(--ease) forwards}
+.toast-ico{display:grid;place-items:center;flex:none;width:22px;height:22px;border-radius:50%;background:var(--ok);font-size:12px;font-weight:700}
+.toast.is-danger .toast-ico{background:var(--danger)}
+.toast.is-warn .toast-ico{background:var(--warn)}
+.toast-body{flex:1;min-width:0}
+.toast-body b{display:block;word-break:break-all}
+.toast-body small{display:block;color:#C9CCD1;font-size:12px}
+.toast-x{border:0;background:none;color:#C9CCD1;font-size:16px;line-height:1;padding:2px 4px;cursor:pointer}
+.toast-life{position:absolute;left:0;bottom:0;height:3px;background:var(--pop);animation:toast-life 5s linear forwards}
+.toast:hover .toast-life{animation-play-state:paused}
+@keyframes toast-in{from{opacity:0;transform:translateX(30px)}to{opacity:1;transform:none}}
+@keyframes toast-out{to{opacity:0;transform:translateX(30px)}}
+@keyframes toast-life{from{width:100%}to{width:0}}
+
+/* 用語ヒント（点線の語に載せる・フォーカス・タップで説明が浮かぶ） */
+.term{border-bottom:2px dotted var(--pop);cursor:help}
+.term-tip{
+  position:fixed;z-index:70;max-width:280px;padding:9px 12px;border-radius:10px;
+  background:var(--toast);color:#fff;box-shadow:var(--shadow-2);
+  font-size:12.5px;line-height:1.65;
+  opacity:0;transform:translateY(6px) scale(.97);pointer-events:none;
+  transition:opacity .18s,transform .2s var(--ease);
+}
+.term-tip.is-on{opacity:1;transform:none}
+.term-tip b{display:block;margin-bottom:1px;color:var(--pop)}
+html[data-pop="none"] .term-tip b{color:#9FD0DC}
+
+.app-foot{
+  margin-top:32px;padding-top:20px;border-top:1px solid var(--line);
+  color:var(--ink-3);font-size:12.5px;line-height:1.9;
+}
+.app-foot p{margin:0;max-width:none}
+
+/* ------------------------------------------------------------
+   使い方を動きで見せる（左に説明、右に小さな表のアニメーション）
+   キャンバスは 460×270 の固定座標で組み、画面幅に合わせて JS が縮める。
+   コマは data-step（0＝空、1〜N）で切り替え、CSSで各コマの状態を書く。
+   ------------------------------------------------------------ */
+.demo{
+  display:grid;grid-template-columns:200px minmax(0,1fr);gap:16px;align-items:start;
+  margin:0 0 14px;padding:14px;border:1px solid var(--line-soft);border-radius:12px;background:var(--paper);
+}
+.demo-caps{list-style:none;display:grid;gap:6px;margin:0;padding:0}
+.demo-caps li{
+  margin:0;padding:8px 10px;border:1px solid transparent;border-radius:10px;
+  font-size:12.5px;line-height:1.5;color:var(--ink-3);cursor:pointer;
+  transition:all .3s var(--ease);
+}
+.demo-caps li b{display:block;font-size:13.5px}
+.demo-caps li.is-on{background:var(--surface);border-color:var(--pop);color:var(--ink);box-shadow:var(--shadow-1);transform:translateX(4px)}
+.demo-caps li.is-on b{color:var(--pop-ink)}
+.demo-fit{position:relative;width:100%;max-width:460px}
+.demo-canvas{position:absolute;left:0;top:0;width:460px;height:270px;transform-origin:0 0;font-size:11.5px;line-height:1.5;color:var(--ink)}
+.demo-player{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:10px}
+.demo-player button{
+  padding:4px 12px;border:1px solid var(--accent-line);border-radius:8px;
+  background:var(--surface);color:var(--accent);
+  font-family:var(--gothic);font-size:12.5px;font-weight:700;line-height:1.6;cursor:pointer;
+}
+.demo-player .dp-play{min-width:96px;background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.demo-dots{display:flex;gap:6px;margin-left:4px}
+.demo-dots i{width:8px;height:8px;border-radius:50%;background:var(--line);transition:all .3s var(--ease)}
+.demo-dots i.is-on{width:22px;border-radius:4px;background:var(--pop)}
+/* デモの部品：.dm（位置を持つ部品）／.dm-table と .dm-row（小さな表）／.dm-tag（札）／
+   .dm-note（補足カード）／.dm-result（最終コマの結果）。.ent は1コマ目で現れる部品に付ける */
+.dm{position:absolute;transition:transform .7s var(--ease),opacity .45s,border-color .3s,background-color .3s}
+.demo-canvas[data-step="0"] .ent{opacity:0;transform:translateY(10px) scale(.94)}
+.dm-table{background:var(--surface);border:1px solid var(--accent-line);border-radius:8px}
+.dm-name{position:absolute;top:-19px;left:2px;font-family:var(--mono);font-size:11px;color:var(--ink-3);white-space:nowrap}
+.dm-row{
+  position:relative;display:flex;align-items:center;height:26px;padding:0 8px;
+  border-top:1px solid var(--line-soft);overflow:hidden;white-space:nowrap;
+  font-family:var(--mono);letter-spacing:0;
+  transition:height .5s var(--ease),opacity .4s,background-color .35s,color .35s;
+}
+.dm-row:first-of-type{border-top:0}
+.dm-row.is-head{background:var(--accent-tint);color:var(--accent);font-family:var(--gothic);font-weight:700}
+.dm-tag{
+  position:absolute;right:6px;top:50%;transform:translateY(-50%) scale(0);
+  padding:0 7px;border-radius:999px;background:var(--pop);color:var(--pop-on);
+  font-family:var(--gothic);font-size:10px;font-weight:700;line-height:17px;white-space:nowrap;
+  transition:transform .3s var(--ease);
+}
+.dm-tag.is-mute{background:var(--ink-3);color:#fff}
+.dm-note{padding:7px 10px;border:1px solid var(--line);border-radius:9px;background:var(--surface);box-shadow:var(--shadow-1);font-size:11px;line-height:1.5;opacity:0;transform:translateY(6px)}
+.dm-result{
+  left:4px;top:236px;padding:3px 12px;border:1px solid var(--ok-line);border-radius:999px;
+  background:var(--ok-tint);color:var(--ok);font-size:12px;font-weight:700;white-space:nowrap;
+  opacity:0;transform:translateY(6px);transition-delay:.5s;
+}
+
+/* ------------------------------------------------------------
+   複数のツールを1ファイルにまとめるとき：ホームのカード＋タブ
+   1つだけのツールでは使わない。
+   ------------------------------------------------------------ */
+.tabbar{position:sticky;top:0;z-index:30;background:color-mix(in srgb,var(--paper) 93%,transparent);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.tabs{position:relative;display:flex;gap:4px;max-width:var(--page);margin:0 auto;padding:6px 24px;overflow-x:auto;scrollbar-width:none}
+.tab{
+  position:relative;z-index:1;flex:none;
+  padding:8px 16px;border:0;border-radius:10px;background:none;cursor:pointer;
+  font-family:var(--gothic);font-size:13.5px;font-weight:700;letter-spacing:.06em;line-height:1.6;color:var(--ink-3);
+  transition:color .25s,background-color .2s;
+}
+.tab:hover{background:rgba(27,74,87,.05);color:var(--ink)}
+.tab[aria-selected="true"]{color:var(--accent);background:none}
+.tab-ind{position:absolute;z-index:0;top:6px;bottom:6px;left:0;width:0;border-radius:10px;background:var(--surface);box-shadow:var(--shadow-1);pointer-events:none;transition:transform .4s var(--ease),width .4s var(--ease)}
+.tab-ind::after{content:"";position:absolute;left:22%;right:22%;bottom:3px;height:3px;border-radius:3px;background:var(--pop)}
+.tab-panel.is-enter{animation:slide-in .38s var(--ease)}
+.home-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.tcard{
+  position:relative;overflow:hidden;
+  display:flex;flex-direction:column;align-items:flex-start;gap:2px;
+  padding:16px 16px 14px;border:1px solid var(--line);border-radius:16px;
+  background:var(--surface);box-shadow:var(--shadow-1);color:var(--ink);
+  font-family:var(--gothic);text-align:left;cursor:pointer;
+  transition:transform .3s var(--ease),box-shadow .3s var(--ease),border-color .3s;
+}
+.tcard::before{content:"";position:absolute;left:0;top:0;width:100%;height:4px;background:var(--pop);transform:scaleX(0);transform-origin:left;transition:transform .4s var(--ease)}
+.tcard:hover,.tcard:focus-visible{transform:translateY(-5px);box-shadow:var(--shadow-2);border-color:transparent}
+.tcard:hover::before,.tcard:focus-visible::before{transform:scaleX(1)}
+.tc-name{font-size:16px;font-weight:700;letter-spacing:.04em}
+.tc-when{flex:1;font-size:13px;line-height:1.65;color:var(--ink-2)}
+.tc-go{margin-top:8px;font-size:12.5px;font-weight:700;color:var(--pop-ink);opacity:0;transform:translateX(-8px);transition:opacity .3s var(--ease),transform .3s var(--ease)}
+.tcard:hover .tc-go,.tcard:focus-visible .tc-go{opacity:1;transform:none}
+
+/* ------------------------------------------------------------
+   画面幅への対応
+   ------------------------------------------------------------ */
+@media (min-width:1000px){
+  .app-main{grid-template-columns:minmax(var(--panel-min),.85fr) minmax(0,1.15fr)}
+}
+@media (max-width:900px){
+  .home-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:760px){
+  .app{padding:0 16px 48px}
+  .app-head{padding:26px 0 16px}
+  .panel-body{padding:14px}
+  .demo{grid-template-columns:1fr}
+  .demo-caps{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .demo-caps li.is-on{transform:none}
+  .stepper{padding:10px 2px 8px}
+  .sp-node{width:30px;height:30px;font-size:12.5px}
+  .stepper .sp-track{top:24px}
+  .sp-sub{display:none}
+  .tabs{padding:6px 16px}
+}
+@media (max-width:520px){
+  .home-grid{grid-template-columns:1fr}
+}
+
+/* ------------------------------------------------------------
+   動きを減らす設定：動きはすべて止める（状態の切り替えは即時に行われる）
+   ------------------------------------------------------------ */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{transition:none!important;animation:none!important}
+}
+
+/* ------------------------------------------------------------
+   印刷（ツールは印刷を前提にしないが、結果は残せるようにする）
+   ------------------------------------------------------------ */
+@media print{
+  body{background:#fff;font-size:10.5pt}
+  .app{max-width:none;padding:0}
+  .app-main{display:block}
+  .panel{border:.6pt solid var(--line);margin-bottom:8pt;break-inside:avoid;box-shadow:none}
+  .btn-row,.drop,.help,.display,.stepper,.sample-row,.sample-ribbon,.toasts,.term-tip,.tabbar{display:none!important}
+  .term{border-bottom:0}
+  .out{background:#fff;color:#16171A;border:.6pt solid var(--line);max-height:none}
+}
+
+/* ============================================================
+   表示の切り替え（差し色 × ナイトモード）— 3種類の雛形で共通
+   ・差し色は <html data-pop="mint|coral|sun|none">
+   ・明るさは <html data-mode="light|dark">（先頭のスクリプトが端末の設定から決める）
+   ・画面上の切り替えは .display の1か所だけ。選んだ内容は端末に残る
+   ============================================================ */
+html[data-mode="dark"]{
+  color-scheme:dark;
+  --paper:#111816; --surface:#19211F; --surface-2:#151C1A;
+  --ink:#E4EBE9; --ink-2:#A7B3B0; --ink-3:#7D8A87;
+  --line:#2B3532; --line-soft:#222B28;
+  --accent:#8CC3D1; --accent-deep:#B5DBE5; --accent-tint:#1C2E33; --accent-line:#2F4A51;
+  --ok:#5FD39F; --ok-tint:#16291F; --ok-line:#24503A;
+  --warn:#F0B35C; --warn-tint:#2D2415; --warn-line:#5A4521;
+  --danger:#FF8A80; --danger-tint:#321A19; --danger-line:#5E2B28;
+  --shadow-1:0 1px 2px rgba(0,0,0,.3),0 6px 18px rgba(0,0,0,.24);
+  --shadow-2:0 2px 4px rgba(0,0,0,.35),0 14px 30px rgba(0,0,0,.4);
+}
+/* 差し色（明るい表示）：--pop は面と印、文字には --pop-ink、差し色の面に載せる文字は --pop-on */
+html[data-pop="mint"]{--pop:#10A68F;--pop-ink:#0B6F60;--pop-on:#FFFFFF;--pop-2:#E3A33B;--pop-tint:#E2F6F2}
+html[data-pop="coral"]{--pop:#FF6B4A;--pop-ink:#B8401F;--pop-on:#FFFFFF;--pop-2:#3D7FB8;--pop-tint:#FFF0EB}
+html[data-pop="sun"]{--pop:#F0A800;--pop-ink:#855C00;--pop-on:#3B2A00;--pop-2:#3D7FB8;--pop-tint:#FFF5D6}
+html[data-pop="none"]{--pop:#1B4A57;--pop-ink:#1B4A57;--pop-on:#FFFFFF;--pop-2:#E3A33B;--pop-tint:#EBF2F4}
+/* 差し色（ナイトモード）：暗い地で沈まない明るさに上げる */
+html[data-mode="dark"][data-pop="mint"]{--pop:#2BB89C;--pop-ink:#5FD6BE;--pop-on:#06221C;--pop-2:#E8B04F}
+html[data-mode="dark"][data-pop="coral"]{--pop:#FF7A5C;--pop-ink:#FF9F87;--pop-on:#2A0E06;--pop-2:#6AA6DC}
+html[data-mode="dark"][data-pop="sun"]{--pop:#F5B622;--pop-ink:#FFCF5C;--pop-on:#2A1E00;--pop-2:#6AA6DC}
+html[data-mode="dark"][data-pop="none"]{--pop:#4F96A9;--pop-ink:#8CC3D1;--pop-on:#FFFFFF;--pop-2:#E8B04F}
+html[data-mode="dark"][data-pop]{--pop-tint:color-mix(in srgb,var(--pop) 18%,var(--surface))}
+
+.display{position:fixed;top:14px;right:16px;z-index:50;display:flex;align-items:center;gap:4px;padding:5px 6px 5px 14px;background:var(--surface);border:1px solid var(--line);border-radius:999px;box-shadow:var(--shadow-1);font-family:var(--gothic);font-size:12px;line-height:1;transition:background-color .3s,border-color .3s}
+.display .ds-label{font-weight:700;color:var(--ink-2);margin-right:4px;letter-spacing:.06em}
+.ds-sw{width:28px;height:28px;border:0;background:none;padding:0;border-radius:50%;cursor:pointer;display:grid;place-items:center;transition:transform .2s var(--ease)}
+.ds-sw:hover{transform:scale(1.12)}
+.ds-sw i{width:16px;height:16px;border-radius:50%;display:block;box-shadow:0 0 0 2px var(--surface),0 0 0 3px transparent;transition:box-shadow .2s}
+.ds-sw[aria-pressed="true"] i{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--ink)}
+.ds-sw[data-pop="mint"] i{background:#10A68F}
+.ds-sw[data-pop="coral"] i{background:#FF6B4A}
+.ds-sw[data-pop="sun"] i{background:#F0A800}
+.ds-sw[data-pop="none"] i{background:#1B4A57}
+html[data-mode="dark"] .ds-sw[data-pop="none"] i{background:#4F96A9}
+.ds-sep{width:1px;height:18px;background:var(--line);margin:0 4px}
+.ds-mode{width:32px;height:28px;border:0;background:none;border-radius:999px;cursor:pointer;color:var(--ink);display:grid;place-items:center;transition:background-color .2s}
+.ds-mode:hover{background:var(--pop-tint)}
+.ds-mode svg{width:18px;height:18px}
+.ds-mode .ds-sun{display:none}
+html[data-mode="dark"] .ds-mode .ds-sun{display:block}
+html[data-mode="dark"] .ds-mode .ds-moon{display:none}
+.display :focus-visible{outline:3px solid var(--pop);outline-offset:2px}
+/* スマホ幅では画面の上端に置き、スクロールで流す（本文に重ねない） */
+@media (max-width:860px){.display{position:absolute;top:12px;right:12px}}
+@media print{.display{display:none!important}}
+
+/* ------------------------------------------------------------
+   表示の切り替え：ツールではヘッダーの右上に置く
+   ------------------------------------------------------------ */
+.app-head .display{position:absolute;right:0;top:32px}
+@media (max-width:760px){.app-head .display{position:static;display:inline-flex;margin-top:14px}}
+/* ナイトモード：構造色（藍）が明るくなるので、その上に載せる文字を暗くする */
+html[data-mode="dark"]{--on-accent:#0D1A1E;--toast:#2A3431}
+html[data-mode="dark"] .out{border-color:var(--line)}
+
+/* ============================================================
+   このダッシュボード用の部品（雛形のCSSは書き換えずに足す）
+   ============================================================ */
+.filterbar{
+  position:sticky;top:0;z-index:20;
+  display:flex;flex-wrap:wrap;align-items:center;gap:10px 28px;
+  margin:0 -24px;padding:12px 24px;
+  background:color-mix(in srgb,var(--paper) 92%,transparent);
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+  border-top:1px solid var(--line);border-bottom:1px solid var(--line);
+}
+.fgroup{display:flex;align-items:center;gap:10px;min-width:0;max-width:100%}
+.fgroup-label{font-size:12px;font-weight:700;letter-spacing:.1em;color:var(--ink-3);white-space:nowrap}
+.seg{display:inline-flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:999px;background:var(--surface);max-width:100%;overflow-x:auto;scrollbar-width:none}
+.seg::-webkit-scrollbar{display:none}
+.seg button{
+  flex:0 0 auto;border:0;background:none;padding:5px 13px;border-radius:999px;
+  font-family:var(--gothic);font-size:13px;font-weight:700;line-height:1.5;color:var(--ink-2);
+  cursor:pointer;white-space:nowrap;
+  transition:background-color .25s var(--ease),color .25s,box-shadow .25s;
+}
+.seg button:hover{color:var(--ink);background:var(--pop-tint)}
+.seg button[aria-pressed="true"]{background:var(--pop);color:var(--pop-on);box-shadow:var(--shadow-1)}
+.seg button:focus-visible{outline:3px solid var(--pop);outline-offset:1px}
+.seg.is-small button{padding:3px 11px;font-size:12px}
+
+.display{padding:0;background:none;border:0;box-shadow:none}
+.kpis{margin:18px 0 0}
+.kpis .counts{margin:0}
+.kpis .count dd{font-size:26px}
+.kpis .count dd small{font-size:14px;margin-left:2px;color:var(--ink-3)}
+.kpis .status{margin:10px 0 0}
+
+.dash{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:18px;align-items:stretch}
+.dash-col{display:grid;gap:18px;align-content:start}
+.dash .panel{display:flex;flex-direction:column;min-width:0}
+.dash .panel-body{flex:1 1 auto;position:relative}
+.panel-sub{margin:0 0 12px;font-size:12.5px;line-height:1.7;color:var(--ink-3)}
+.legend{display:flex;align-items:center;gap:12px;font-size:12px;font-weight:700;color:var(--ink-2)}
+.legend[hidden]{display:none}
+.legend span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.legend i{display:inline-block;width:12px;height:10px;border-radius:3px;background:var(--accent)}
+.legend i.is-team{background:var(--pop)}
+.legend i.is-pick{background:var(--pop)}
+.legend i.is-mark{width:3px;height:14px;border-radius:2px;background:var(--ink)}
+.empty{margin:30px 0;text-align:center;font-size:13.5px;color:var(--ink-3)}
+.empty[hidden]{display:none}
+
+/* 散布図 */
+.scatter{display:block;width:100%;height:auto;max-width:560px;margin:0 auto;overflow:visible}
+.scatter .grid{stroke:var(--line-soft);stroke-width:1}
+.scatter .frame{fill:none;stroke:var(--line);stroke-width:1}
+.scatter .split{stroke:var(--ink-3);stroke-width:1.2;stroke-dasharray:4 4}
+.scatter .tick{font-size:11px;fill:var(--ink-3);font-feature-settings:"tnum" 1}
+.scatter .axis{font-size:12px;font-weight:700;fill:var(--ink-2)}
+.scatter .pt{transition:transform .45s var(--ease),opacity .35s;cursor:pointer}
+.scatter .pt circle{fill:var(--accent);fill-opacity:.62;stroke:var(--surface);stroke-width:1.5;transition:r .45s var(--ease),fill .2s,fill-opacity .2s}
+.scatter .pt.is-team circle{fill:var(--pop);fill-opacity:.78}
+.scatter .pt text{font-size:11px;font-weight:700;fill:var(--ink-2);paint-order:stroke;stroke:var(--surface);stroke-width:3px;stroke-linejoin:round;transition:opacity .3s;pointer-events:none}
+.scatter .pt:hover circle,.scatter .pt:focus circle,.scatter .pt.is-on circle{fill:var(--pop-ink);fill-opacity:1}
+.scatter .pt:hover text,.scatter .pt.is-on text{fill:var(--ink);opacity:1!important}
+.scatter .pt:focus{outline:none}
+.scatter .pt.is-gone{opacity:0;pointer-events:none}
+.scatter.is-narrow .tick,.scatter.is-narrow .pt text{font-size:17px}
+.scatter.is-narrow .axis{font-size:18px}
+.scatter.is-narrow .pt text{stroke-width:4px}
+
+/* 横棒（ハンター別・BANPICK・後半） */
+.hbars{display:grid;gap:3px}
+.hb{
+  display:grid;grid-template-columns:11em minmax(0,1fr) 3.4em 3.6em;align-items:center;gap:10px;
+  padding:3px 6px;border-radius:7px;font-size:13px;line-height:1.5;
+  transition:background-color .2s;
+}
+.hb:hover{background:var(--line-soft)}
+.hb .nm{font-weight:700;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hb .nm small{display:block;font-size:11px;font-weight:400;color:var(--ink-3)}
+.hb .vl{text-align:right;font-weight:700;color:var(--ink);font-feature-settings:"tnum" 1}
+.hb .ct{text-align:right;font-size:11.5px;color:var(--ink-3);font-feature-settings:"tnum" 1;white-space:nowrap}
+.track{position:relative;height:14px;border-radius:4px;background:var(--line-soft)}
+.track .bar{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:4px;background:var(--accent);transition:width .45s var(--ease),left .45s var(--ease),background-color .25s}
+.track .bar.is-team{background:var(--pop)}
+.track .bar.is-pick{background:var(--pop)}
+/* 脱出人数の内訳：4逃げ（濃い）→ 0逃げ（薄い）の一色のグラデーション */
+.sg4{background:var(--pop-ink)!important}
+.sg3{background:var(--pop)!important}
+.sg2{background:color-mix(in srgb,var(--pop) 58%,var(--surface))!important}
+.sg1{background:color-mix(in srgb,var(--pop) 34%,var(--surface))!important}
+.sg0{background:color-mix(in srgb,var(--pop) 16%,var(--surface))!important}
+html[data-mode="dark"] .sg2{background:color-mix(in srgb,var(--pop) 62%,var(--surface))!important}
+html[data-mode="dark"] .sg1{background:color-mix(in srgb,var(--pop) 42%,var(--surface))!important}
+html[data-mode="dark"] .sg0{background:color-mix(in srgb,var(--pop) 26%,var(--surface))!important}
+.track .sg{position:absolute;top:0;bottom:0;left:0;width:0;box-shadow:inset -1px 0 0 var(--surface);transition:width .45s var(--ease),left .45s var(--ease)}
+.track .sg:first-child{border-radius:4px 0 0 4px}
+.track .sg.is-last{border-radius:0 4px 4px 0;box-shadow:none}
+.esc-legend{margin:0 0 10px;gap:14px}
+.esc-legend i{width:14px}
+.track .mark{position:absolute;top:-3px;bottom:-3px;width:3px;margin-left:-1.5px;border-radius:2px;background:var(--ink);transition:left .45s var(--ease),opacity .3s}
+.hb.is-new{animation:row-in .4s var(--ease)}
+@keyframes row-in{from{opacity:0;transform:translateX(-8px)}}
+
+.rank .hb{grid-template-columns:1.6em 10em minmax(0,1fr) 3em 3.4em}
+.rank .rk{text-align:right;font-size:12px;font-weight:700;color:var(--ink-3);font-feature-settings:"tnum" 1}
+.rank .hb:nth-child(-n+3) .rk{color:var(--pop-ink)}
+.sets .hb{grid-template-columns:7.2em minmax(0,1fr) 3.4em 3.6em;padding:8px 6px}
+.sets .track{height:20px}
+
+.tip{
+  position:fixed;z-index:60;pointer-events:none;
+  padding:7px 11px;border:1px solid var(--line);border-radius:10px;
+  background:var(--surface);box-shadow:var(--shadow-2);
+  font-size:12.5px;line-height:1.65;color:var(--ink);
+  opacity:0;transform:translateY(4px);transition:opacity .15s,transform .15s;
+}
+.tip.is-on{opacity:1;transform:none}
+.tip b{display:block;font-size:13px;margin-bottom:3px}
+.tip .tt{border-collapse:collapse;font-feature-settings:"tnum" 1}
+.tip .tt th{padding:0 0 3px 16px;font-size:11.5px;font-weight:700;color:var(--ink-3);text-align:right;white-space:nowrap}
+.tip .tt td{padding:1px 0 1px 16px;text-align:right;font-weight:700;white-space:nowrap}
+.tip .tt td:first-child,.tip .tt th:first-child{padding-left:0;text-align:left;font-weight:400;color:var(--ink-2)}
+.tip .tt tr.is-sep td{border-top:1px solid var(--line);padding-top:4px}
+.tip .tt td.is-sub{padding-left:10px;min-width:3.2em}
+.tip .tt td i{display:inline-block;width:10px;height:10px;margin-right:6px;border-radius:2px;vertical-align:-1px}
+
+.notes{margin:0;display:grid;grid-template-columns:7em minmax(0,1fr);gap:8px 14px;font-size:13px;line-height:1.75}
+.notes dt{font-weight:700;color:var(--ink-2)}
+.notes dd{margin:0;color:var(--ink-2)}
+.notes a{color:var(--accent);font-weight:700}
+
+@media (max-width:1000px){.dash{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:760px){
+  .filterbar{margin:0 -16px;padding:10px 16px;gap:8px}
+  .fgroup{width:100%}
+  .fgroup-label{width:4.6em}
+  .hb{grid-template-columns:11em minmax(0,1fr) 2.9em 3em;gap:6px;font-size:12px}
+  .sets .hb{grid-template-columns:6.6em minmax(0,1fr) 2.9em 3em}
+  .rank .hb{grid-template-columns:1.5em 10em minmax(0,1fr) 2.6em 2.9em}
+  .notes{grid-template-columns:minmax(0,1fr);gap:2px}
+  .notes dd{margin-bottom:8px}
+}
+@media (prefers-reduced-motion:reduce){
+  .scatter .pt,.scatter .pt circle,.track .bar,.track .mark,.seg button,.tip{transition:none}
+  .hb.is-new{animation:none}
+}
+</style>
+</head>
+<body>
+
+<div class="app">
+
+  <header class="app-head">
+    <h1 class="app-title"><span class="nb">IJL 2026 秋季レギュラーシーズン</span> <span class="nb">サバイバー成績ダッシュボード</span></h1>
+
+    <div class="display" role="group" aria-label="ナイトモードの切り替え">
+      <button type="button" class="ds-mode" aria-pressed="false" aria-label="ナイトモード" title="ナイトモードにする">
+        <svg class="ds-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+        <svg class="ds-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      </button>
+    </div>
+
+  </header>
+
+  <div class="filterbar" role="group" aria-label="表示する範囲">
+    <div class="fgroup">
+      <span class="fgroup-label" id="lbTeam">チーム</span>
+      <div class="seg" id="fTeam" role="group" aria-labelledby="lbTeam">
+          <button type="button" data-team="-1" aria-pressed="true">全チーム</button>
+          <button type="button" data-team="0" aria-pressed="false">DFM</button>
+          <button type="button" data-team="1" aria-pressed="false">ZETA</button>
+          <button type="button" data-team="2" aria-pressed="false">QTD</button>
+          <button type="button" data-team="3" aria-pressed="false">AXIZ</button>
+          <button type="button" data-team="4" aria-pressed="false">FL</button>
+          <button type="button" data-team="5" aria-pressed="false">RC</button>
+          <button type="button" data-team="6" aria-pressed="false">AWG</button>
+          <button type="button" data-team="7" aria-pressed="false">SZ</button>
+      </div>
+    </div>
+    <div class="fgroup">
+      <span class="fgroup-label" id="lbRound">ラウンド</span>
+      <div class="seg" id="fRound" role="group" aria-labelledby="lbRound">
+        <button type="button" data-round="0" aria-pressed="true">全ラウンド</button>
+        <button type="button" data-round="1" aria-pressed="false">1ラウンド</button>
+        <button type="button" data-round="2" aria-pressed="false">2ラウンド</button>
+        <button type="button" data-round="3" aria-pressed="false">3ラウンド</button>
+        <button type="button" data-round="4" aria-pressed="false">延長戦</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="kpis">
+    <dl class="counts">
+      <div class="count"><dt>試合数</dt><dd id="kMatch">0</dd></div>
+      <div class="count"><dt>サバイバーの回数</dt><dd id="kHalf">0</dd></div>
+      <div class="count"><dt>平均脱出人数</dt><dd id="kAvg">0</dd></div>
+      <div class="count"><dt>勝率</dt><dd id="kWin">0</dd></div>
+    </dl>
+    <p class="status" id="status" aria-live="polite">読み込み中です。</p>
+  </div>
+
+  <div class="dash">
+
+    <section class="panel" id="p-scatter">
+      <div class="panel-head">
+        <h2 class="panel-title">サバイバーのピック率と平均脱出人数</h2>
+        <div class="legend"><span><i id="lgScatter"></i><b id="lgScatterName">全チーム</b></span></div>
+      </div>
+      <div class="panel-body">
+        <svg class="scatter" id="scatter" viewBox="0 0 520 512" role="img" aria-label="サバイバーのピック率と平均脱出人数の散布図"></svg>
+        <p class="empty" id="eScatter" hidden>この範囲のデータはありません。</p>
+      </div>
+    </section>
+
+    <section class="panel" id="p-hunter">
+      <div class="panel-head">
+        <h2 class="panel-title">対戦ハンター別のサバイバー勝率</h2>
+        <div class="legend" id="lgHunter" hidden><span><b class="lgTeam"></b></span><span><i class="is-mark"></i>全チームの勝率</span></div>
+      </div>
+      <div class="panel-body">
+        <div class="legend esc-legend"><span><i class="sg4"></i>4逃げ</span><span><i class="sg3"></i>3逃げ</span><span><i class="sg2"></i>2逃げ</span><span><i class="sg1"></i>1逃げ</span><span><i class="sg0"></i>0逃げ</span></div>
+        <div class="hbars" id="hunter"></div>
+        <p class="empty" id="eHunter" hidden>この範囲のデータはありません。</p>
+      </div>
+    </section>
+
+    <section class="panel" id="p-pick">
+      <div class="panel-head">
+        <h2 class="panel-title">PICKランキング 上位20</h2>
+      </div>
+      <div class="panel-body">
+        <div class="hbars rank" id="pickRank"></div>
+        <p class="empty" id="ePick" hidden>この範囲のデータはありません。</p>
+      </div>
+    </section>
+
+    <section class="panel" id="p-ban">
+      <div class="panel-head">
+        <h2 class="panel-title">BANランキング 上位20</h2>
+      </div>
+      <div class="panel-body">
+        <div class="hbars rank" id="banRank"></div>
+        <p class="empty" id="eBan" hidden>この範囲のデータはありません。</p>
+      </div>
+    </section>
+
+      <section class="panel" id="p-sets">
+        <div class="panel-head">
+          <h2 class="panel-title">後半サバイバー時のセット取得率</h2>
+          <div class="legend" id="lgSets" hidden><span><i class="is-team"></i><b class="lgTeam"></b></span><span><i class="is-mark"></i>全チーム</span></div>
+        </div>
+        <div class="panel-body">
+          <div class="hbars sets" id="sets"></div>
+          <p class="empty" id="eSets" hidden>この範囲のデータはありません。</p>
+        </div>
+      </section>
+
+      <section class="panel" id="p-notes">
+        <div class="panel-head">
+          <h2 class="panel-title">備考</h2>
+        </div>
+        <div class="panel-body">
+          <dl class="notes">
+            <dt>対象</dt><dd>IJL 2026 秋季レギュラーシーズン全56試合</dd>
+            <dt>出典</dt><dd>https://idvlog.com/leagues/13　ほねざむ氏に最大限感謝します（<a href="https://x.com/HONEZAM" target="_blank" rel="noopener">@HONEZAM</a>）</dd>
+          </dl>
+        </div>
+      </section>
+
+  </div>
+
+</div>
+
+<div class="tip" id="tip" role="tooltip"></div>
+
+<!-- 完了通知の置き場。読み上げは .status（aria-live）が担うため、通知は読み上げない -->
+<div class="toasts" aria-hidden="true"></div>
+
+<script>
+/* ============================================================
+   部品の動き（差し色・進捗表示・ドロップ・数え上げ・ボタン・通知・
+   用語ヒント・使い方デモ・タブ）。この <script> は書き換えない。
+   ツール本体の処理からは window.ToolUI の関数を呼ぶ。
+   「動きを減らす」設定の端末では、数え上げ・デモの自動再生をしない。
+   ============================================================ */
+(function () {
+  "use strict";
+  document.documentElement.classList.add("js");
+  var REDUCED = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  var CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+
+  function $(s, r) { return (r || document).querySelector(s); }
+  function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
+  function fmt(n) { return Math.round(n).toLocaleString("ja-JP"); }
+  function restart(el, cls) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
+  function store(key, value) {
+    try {
+      if (value === undefined) return window.localStorage.getItem("tool." + key);
+      window.localStorage.setItem("tool." + key, value);
+    } catch (e) { /* 保存できない環境では何もしない */ }
+    return null;
+  }
+
+  /* ---------- 差し色（表示の切り替えのボタンを押したのと同じにする） ---------- */
+  function setPop(name) {
+    var b = document.querySelector('.ds-sw[data-pop="' + name + '"]');
+    if (b) b.click();
+  }
+
+  /* ---------- 数え上げ（前回の値から新しい値へ） ---------- */
+  function countTo(el, to, suffix) {
+    var from = Number(el.getAttribute("data-value")) || 0;
+    el.setAttribute("data-value", String(to));
+    suffix = suffix || "";
+    if (REDUCED || from === to) { el.textContent = fmt(to) + suffix; return; }
+    restart(el, "bump");
+    var t0 = performance.now(), ms = 750;
+    (function tick(t) {
+      var p = Math.min(1, (t - t0) / ms), e = 1 - Math.pow(1 - p, 3);
+      el.textContent = fmt(from + (to - from) * e) + suffix;
+      if (p < 1) requestAnimationFrame(tick);
+    })(t0);
+  }
+
+  /* ---------- 入力と出力の増減バー ---------- */
+  function flow(el, inN, outN) {
+    var max = Math.max(inN, outN, 1), diff = outN - inN;
+    el.hidden = false;
+    $(".fl-in", el).textContent = fmt(inN) + "件";
+    $(".fl-out", el).textContent = fmt(outN) + "件（" + (diff === 0 ? "増減なし" : (diff > 0 ? "+" : "−") + fmt(Math.abs(diff))) + "）";
+    var bars = $$(".fl-bar i", el);
+    requestAnimationFrame(function () {
+      bars[0].style.width = (inN / max * 100) + "%";
+      bars[1].style.width = (outN / max * 100) + "%";
+    });
+  }
+
+  /* ---------- ボタン：押せるようになった瞬間に弾む／押したら進捗線 ---------- */
+  function setReady(btn, ready) {
+    var was = btn.disabled;
+    btn.disabled = !ready;
+    if (was && ready) restart(btn, "is-ready");
+    if (!ready) btn.classList.remove("is-ready");
+  }
+  function busy(btn) {
+    if (!$(".btn-prog", btn)) {
+      var p = document.createElement("span");
+      p.className = "btn-prog";
+      p.setAttribute("aria-hidden", "true");
+      btn.appendChild(p);
+    }
+    restart(btn, "is-busy");
+    setTimeout(function () { btn.classList.remove("is-busy"); }, 800);
+  }
+  function slideIn(el) { restart(el, "slide-in"); }
+
+  /* ---------- 進捗表示 ---------- */
+  function initStepper(ol) {
+    var lis = $$("li", ol);
+    ol.style.setProperty("--n", lis.length);
+    var track = document.createElement("span");
+    track.className = "sp-track";
+    track.setAttribute("aria-hidden", "true");
+    track.innerHTML = "<i></i>";
+    ol.insertBefore(track, ol.firstChild);
+    lis.forEach(function (li) {
+      $(".sp-node", li).insertAdjacentHTML("beforeend", CHECK);
+      var b = $("button", li), target = b.getAttribute("data-target");
+      b.addEventListener("click", function () {
+        var t = target && document.getElementById(target);
+        if (t) t.scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "start" });
+      });
+    });
+    steps(ol, []);
+  }
+  /* done: ステップごとの完了（true/false）の配列。最初の未完了が「いまここ」になる */
+  function steps(ol, done) {
+    var lis = $$("li", ol), cur = -1;
+    lis.forEach(function (li, i) { if (cur < 0 && !done[i]) cur = i; });
+    lis.forEach(function (li, i) {
+      var state = done[i] ? "is-done" : i === cur ? "is-current" : "is-todo";
+      var sub = done[i] ? "完了" : i === cur ? "いまここ" : "未着手";
+      li.className = state;
+      $(".sp-sub", li).textContent = sub;
+      var b = $("button", li);
+      b.setAttribute("aria-label", (i + 1) + ". " + $(".sp-label", li).textContent + "（" + sub + "）");
+      if (i === cur) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current");
+    });
+    var n = lis.length, filled = done.filter(Boolean).length;
+    var bar = $(".sp-track i", ol);
+    if (bar) bar.style.width = (n > 1 ? Math.min(filled, n - 1) / (n - 1) * 100 : 0) + "%";
+  }
+  $$(".stepper").forEach(initStepper);
+
+  /* ---------- ファイルの受け取り ---------- */
+  function drop(el, onFiles) {
+    var input = $('input[type="file"]', el), main = $(".drop-main", el);
+    var label = main ? main.textContent : "";
+    function over(on) {
+      el.classList.toggle("is-over", on);
+      if (main) main.textContent = on ? "ここで離してください" : label;
+    }
+    el.addEventListener("click", function (e) { if (input && e.target !== input) input.click(); });
+    el.addEventListener("keydown", function (e) {
+      if ((e.key === "Enter" || e.key === " ") && input) { e.preventDefault(); input.click(); }
+    });
+    ["dragenter", "dragover"].forEach(function (ev) { el.addEventListener(ev, function (e) { e.preventDefault(); over(true); }); });
+    ["dragleave", "drop"].forEach(function (ev) { el.addEventListener(ev, function (e) { e.preventDefault(); over(false); }); });
+    /* FileList は入力欄を空にすると中身が消えるため、配列に写してから渡す */
+    function list(files) { return Array.prototype.slice.call(files || []); }
+    el.addEventListener("drop", function (e) { var f = list(e.dataTransfer.files); if (f.length) onFiles(f); });
+    if (input) input.addEventListener("change", function () { var f = list(input.files); input.value = ""; if (f.length) onFiles(f); });
+  }
+
+  /* ---------- 完了通知 ---------- */
+  function toast(kind, title, sub) {
+    var box = $(".toasts");
+    if (!box) {
+      box = document.createElement("div");
+      box.className = "toasts";
+      box.setAttribute("aria-hidden", "true");
+      document.body.appendChild(box);
+    }
+    var t = document.createElement("div");
+    t.className = "toast" + (kind && kind !== "ok" ? " is-" + kind : "");
+    t.innerHTML = '<span class="toast-ico"></span><div class="toast-body"><b></b><small></small></div>' +
+      '<button type="button" class="toast-x" tabindex="-1">×</button><span class="toast-life"></span>';
+    $(".toast-ico", t).textContent = kind === "ok" || !kind ? "✓" : "!";
+    $("b", t).textContent = title;
+    $("small", t).textContent = sub || "";
+    box.appendChild(t);
+    var timer = null;
+    function close() { clearTimeout(timer); t.classList.add("is-out"); setTimeout(function () { t.remove(); }, 360); }
+    function arm() { timer = setTimeout(close, 5000); }
+    t.addEventListener("mouseenter", function () { clearTimeout(timer); });
+    t.addEventListener("mouseleave", arm);
+    $(".toast-x", t).addEventListener("click", close);
+    arm();
+    while (box.children.length > 3) box.removeChild(box.firstChild);
+  }
+
+  /* ---------- 用語ヒント（.term に data-term と data-desc を書く） ---------- */
+  var tip = document.createElement("div");
+  tip.className = "term-tip";
+  tip.id = "term-tip";
+  tip.setAttribute("role", "tooltip");
+  document.body.appendChild(tip);
+  var tipFor = null;
+  function showTip(el) {
+    tipFor = el;
+    tip.innerHTML = "";
+    var b = document.createElement("b");
+    b.textContent = el.getAttribute("data-term") || el.textContent;
+    tip.appendChild(b);
+    tip.appendChild(document.createTextNode(el.getAttribute("data-desc") || ""));
+    el.setAttribute("aria-describedby", "term-tip");
+    tip.classList.add("is-on");
+    var r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    var x = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2));
+    var y = r.top - h - 10;
+    if (y < 8) y = r.bottom + 10;
+    tip.style.left = x + "px";
+    tip.style.top = y + "px";
+  }
+  function hideTip() {
+    if (tipFor) tipFor.removeAttribute("aria-describedby");
+    tipFor = null;
+    tip.classList.remove("is-on");
+  }
+  function termOf(e) { return e.target && e.target.closest ? e.target.closest(".term[data-desc]") : null; }
+  document.addEventListener("mouseover", function (e) { var t = termOf(e); if (t) showTip(t); });
+  document.addEventListener("mouseout", function (e) { var t = termOf(e); if (t && !t.contains(e.relatedTarget)) hideTip(); });
+  document.addEventListener("focusin", function (e) { var t = termOf(e); if (t) showTip(t); });
+  document.addEventListener("focusout", function (e) { if (termOf(e)) hideTip(); });
+  document.addEventListener("click", function (e) {
+    var t = termOf(e);
+    if (t) { if (tipFor === t) hideTip(); else showTip(t); } else if (tipFor) hideTip();
+  });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") hideTip(); });
+  window.addEventListener("scroll", hideTip, { passive: true });
+
+  /* ---------- 使い方デモ ---------- */
+  var demos = [];
+  function initDemo(wrap) {
+    var canvas = $(".demo-canvas", wrap), fit = $(".demo-fit", wrap), caps = $$(".demo-caps li", wrap);
+    var details = wrap.closest("details"), play = $(".dp-play", wrap), dotsBox = $(".demo-dots", wrap);
+    var n = caps.length, d = { step: 0, playing: !REDUCED, visible: false, timer: null };
+    dotsBox.innerHTML = new Array(n + 1).join("<i></i>");
+    var dots = $$("i", dotsBox);
+    caps.forEach(function (li, i) { li.setAttribute("data-s", String(i + 1)); });
+    d.fit = function () {
+      var s = Math.min(1, (fit.clientWidth || 460) / 460);
+      canvas.style.transform = "scale(" + s + ")";
+      fit.style.height = (270 * s) + "px";
+    };
+    function show(k) {
+      d.step = k;
+      canvas.setAttribute("data-step", String(k));
+      caps.forEach(function (li, i) { li.classList.toggle("is-on", i + 1 === k); });
+      dots.forEach(function (x, i) { x.classList.toggle("is-on", i + 1 === k); });
+    }
+    function active() {
+      var hiddenPanel = wrap.closest("[hidden]");
+      return d.visible && (!details || details.open) && !hiddenPanel && !document.hidden;
+    }
+    function schedule() {
+      clearTimeout(d.timer);
+      if (!d.playing || !active()) return;
+      var wait = d.step === 0 ? 600 : d.step === n ? 3800 : 2900;
+      d.timer = setTimeout(function () { show(d.step >= n ? 0 : d.step + 1); schedule(); }, wait);
+    }
+    function setPlaying(p) {
+      d.playing = p;
+      play.textContent = p ? "❚❚ 一時停止" : "▶ 再生";
+      play.setAttribute("aria-label", p ? "デモを一時停止" : "デモを再生");
+      schedule();
+    }
+    d.sync = function () { d.fit(); schedule(); };
+    play.addEventListener("click", function () { setPlaying(!d.playing); });
+    $(".dp-next", wrap).addEventListener("click", function () { setPlaying(false); show(Math.min(n, d.step + 1)); });
+    $(".dp-prev", wrap).addEventListener("click", function () { setPlaying(false); show(Math.max(1, d.step - 1)); });
+    caps.forEach(function (li, i) { li.addEventListener("click", function () { setPlaying(false); show(i + 1); }); });
+    if (details) details.addEventListener("toggle", function () { d.fit(); schedule(); });
+    if ("IntersectionObserver" in window) {
+      new IntersectionObserver(function (ents) {
+        ents.forEach(function (en) { d.visible = en.isIntersecting; schedule(); });
+      }, { threshold: 0.3 }).observe(fit);
+    } else {
+      d.visible = true;
+    }
+    show(REDUCED ? 1 : 0);
+    setPlaying(d.playing);
+    d.fit();
+    demos.push(d);
+  }
+  $$(".demo").forEach(initDemo);
+  document.addEventListener("visibilitychange", function () { demos.forEach(function (d) { d.sync(); }); });
+
+  /* ---------- タブ（複数のツールをまとめるとき） ----------
+     data-sync-hash を付けたタブだけ、選んだタブを URL の # に残す（再読み込みで同じタブを開く） */
+  function initTabs(list) {
+    var tabs = $$('[role="tab"]', list), syncHash = list.hasAttribute("data-sync-hash");
+    var ind = document.createElement("span");
+    ind.className = "tab-ind";
+    ind.setAttribute("aria-hidden", "true");
+    list.insertBefore(ind, list.firstChild);
+    function move() {
+      var cur = $('[aria-selected="true"]', list);
+      if (!cur) return;
+      ind.style.width = cur.offsetWidth + "px";
+      ind.style.transform = "translateX(" + cur.offsetLeft + "px)";
+    }
+    function select(tab, focus) {
+      tabs.forEach(function (t) {
+        var on = t === tab, panel = document.getElementById(t.getAttribute("aria-controls"));
+        t.setAttribute("aria-selected", String(on));
+        t.tabIndex = on ? 0 : -1;
+        if (panel) { panel.hidden = !on; if (on) restart(panel, "is-enter"); }
+      });
+      if (focus) tab.focus();
+      move();
+      if (syncHash && history.replaceState && tab.id) history.replaceState(null, "", "#" + tab.id.replace(/^tab-/, ""));
+      demos.forEach(function (d) { d.sync(); });
+    }
+    tabs.forEach(function (t) { t.addEventListener("click", function () { select(t, false); }); });
+    list.addEventListener("keydown", function (e) {
+      var i = tabs.indexOf(document.activeElement), j = -1;
+      if (i < 0) return;
+      if (e.key === "ArrowRight") j = (i + 1) % tabs.length;
+      else if (e.key === "ArrowLeft") j = (i - 1 + tabs.length) % tabs.length;
+      else if (e.key === "Home") j = 0;
+      else if (e.key === "End") j = tabs.length - 1;
+      if (j < 0) return;
+      e.preventDefault();
+      select(tabs[j], true);
+    });
+    var hash = syncHash ? (location.hash || "").replace(/^#/, "") : "";
+    var first = (hash && document.getElementById("tab-" + hash)) || tabs[0];
+    if (first) select(first, false);
+    window.addEventListener("resize", move);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(move);
+  }
+  $$('[role="tablist"].tabs').forEach(initTabs);
+  /* ホームのカード：data-go="ツール名" で id="tab-ツール名" のタブを開く */
+  $$(".tcard[data-go]").forEach(function (c) {
+    c.addEventListener("click", function () {
+      var t = document.getElementById("tab-" + c.getAttribute("data-go"));
+      if (t) t.click();
+    });
+  });
+  var tabbar = $(".tabbar");
+  function syncTabbar() { document.documentElement.style.setProperty("--tabbar-h", (tabbar ? tabbar.offsetHeight : 0) + "px"); }
+  syncTabbar();
+  window.addEventListener("resize", function () { syncTabbar(); demos.forEach(function (d) { d.fit(); }); });
+
+  window.ToolUI = {
+    setPop: setPop, countTo: countTo, flow: flow, setReady: setReady, busy: busy,
+    slideIn: slideIn, steps: steps, drop: drop, toast: toast
+  };
+})();
+</script>
+
+<script type="application/json" id="data">{"teams":["DFM","ZETA","QTD","AXIZ","FL","RC","AWG","SZ"],"chars":["航空エンジニア","墓守","弓使い","骨董商","呪術師","気象学者","幸運児","マイムアーティスト","人形師","一等航海士","作曲家","幻灯師","脱出マスター","泣きピエロ","傭兵","闘牛士","占い師","野人","オフェンス","患者","レディ・ファウロ","バーメイド","空軍","祭司","冒険家","心理学者","応援団","マジシャン","調香師","ポストマン","医師","庭師","囚人","火災調査員","納棺師","探鉱者","機械技師","玩具職人","弁護士","昆虫学者","心眼","小説家","曲芸師"],"hunters":["歯医者","女王蜂","オペラ歌手","ビリヤードプレイヤー","足萎えの羊","フラバルー","時空の影","断罪狩人","雑貨商","ガードNo.26","夢の魔女","悪夢","蝋人形師","破輪","結魂者","使徒","道化師","書記官"],"halves":[[271,7,1,0,0,2,0,[0,1,2,28],[6,7,11,17]],[271,5,1,1,0,0,3,[1,3,5,6],[0,2,11,17]],[271,5,2,0,2,1,0,[7,9,10,25],[2,16,18,22]],[271,7,2,1,11,2,2,[9,19,21,22],[3,5,7,18]],[272,3,1,0,0,2,0,[4,5,12,23],[0,1,3,11]],[272,1,1,1,0,2,3,[0,1,3,23],[2,6,11,12]],[272,1,2,0,6,2,0,[7,18,27,29],[2,5,6,11]],[272,3,2,1,5,2,3,[3,9,11,19],[0,2,6,7]],[272,3,3,0,15,2,0,[0,6,15,17],[2,13,16,18]],[272,1,3,1,2,2,3,[4,8,10,13],[2,6,12,16]],[272,3,4,0,6,2,0,[1,2,8,30],[7,16,20,25]],[272,1,4,1,1,2,3,[2,6,9,15],[5,11,12,22]],[273,2,1,0,0,2,0,[0,2,9,20],[1,6,11,17]],[273,0,1,1,0,2,3,[1,2,5,7],[0,11,17,20]],[273,0,2,0,2,3,0,[0,11,14,19],[3,18,21,22]],[273,2,2,1,5,3,4,[1,4,6,21],[3,5,7,12]],[273,0,3,0,16,2,0,[4,9,20,23],[12,15,16,18]],[273,2,3,1,1,1,3,[3,5,11,18],[10,12,17,23]],[274,6,1,0,0,2,0,[0,3,12,27],[5,6,11,17]],[274,4,1,1,0,1,3,[0,2,9,31],[1,7,11,12]],[274,6,2,0,1,2,0,[1,10,16,22],[2,4,6,11]],[274,4,2,1,5,3,3,[1,4,5,6],[7,12,14,16]],[274,6,3,0,10,2,0,[2,7,14,20],[4,6,11,18]],[274,4,3,1,7,2,3,[7,10,11,14],[3,12,15,20]],[274,6,4,0,7,2,0,[5,9,15,25],[4,6,11,18]],[274,4,4,1,13,2,3,[3,13,15,19],[12,20,29,37]],[275,2,1,0,2,1,0,[2,8,17,28],[3,6,15,24]],[275,3,1,1,2,2,2,[1,2,8,24],[3,9,12,17]],[275,2,2,0,0,2,0,[0,9,20,23],[3,4,11,12]],[275,3,2,1,1,1,3,[5,10,11,12],[0,3,4,6]],[275,2,3,0,5,2,0,[3,5,11,13],[5,6,12,18]],[275,3,3,1,0,2,3,[0,7,18,19],[3,4,6,20]],[275,2,4,0,3,3,0,[7,12,15,32],[4,6,10,16]],[275,3,4,1,10,1,4,[3,16,29,32],[6,15,20,26]],[276,6,1,0,0,2,0,[0,1,3,27],[6,11,12,23]],[276,5,1,1,0,2,3,[1,3,5,23],[0,2,11,12]],[276,5,2,0,1,2,0,[4,6,9,19],[0,2,7,12]],[276,6,2,1,1,0,3,[5,18,20,33],[2,4,6,12]],[276,5,3,0,7,0,0,[7,14,16,22],[0,2,11,12]],[276,6,3,1,2,0,1,[14,15,16,26],[4,6,7,26]],[277,0,1,0,0,1,0,[2,5,9,23],[0,1,11,17]],[277,4,1,1,0,1,2,[0,1,2,28],[6,11,17,23]],[277,0,2,0,1,2,0,[0,11,18,20],[3,4,6,16]],[277,4,2,1,1,2,3,[6,7,9,10],[5,11,12,20]],[277,0,3,0,2,2,0,[6,13,16,26],[3,4,7,12]],[277,4,3,1,2,2,3,[4,5,14,24],[3,11,12,15]],[277,4,4,0,7,3,0,[13,15,22,34],[11,12,19,33]],[277,0,4,1,10,3,4,[15,21,32,35],[3,4,7,12]],[278,1,1,0,0,2,0,[0,1,3,10],[2,6,11,17]],[278,7,1,1,0,0,3,[1,2,5,7],[0,6,11,28]],[278,7,2,0,5,2,0,[6,8,18,21],[0,3,4,16]],[278,1,2,1,2,2,3,[4,8,9,11],[2,6,17,18]],[278,1,3,0,13,3,0,[7,14,22,29],[2,6,18,20]],[278,7,3,1,3,0,4,[0,13,16,22],[3,4,12,20]],[298,6,1,0,0,1,0,[1,3,7,27],[0,5,6,11]],[298,1,1,1,0,2,2,[2,6,7,12],[0,1,3,11]],[298,6,2,0,2,2,0,[0,5,10,18],[2,6,15,16]],[298,1,2,1,5,4,3,[4,8,11,13],[0,3,10,18]],[299,2,1,0,0,3,0,[0,4,12,28],[3,6,11,17]],[299,7,1,1,4,1,4,[2,6,17,34],[0,8,11,28]],[299,2,2,0,2,3,0,[5,7,18,25],[2,3,6,21]],[299,7,2,1,2,3,4,[4,8,14,22],[3,5,12,18]],[299,2,3,0,4,2,0,[1,6,8,24],[2,3,11,16]],[299,7,3,1,10,3,3,[3,11,12,30],[18,23,26,32]],[300,0,1,0,0,0,0,[2,6,7,17],[0,5,11,23]],[300,5,1,1,0,0,1,[1,3,5,23],[0,2,11,17]],[300,0,2,0,1,2,0,[0,5,9,11],[3,14,18,22]],[300,5,2,1,3,1,3,[0,7,9,11],[2,6,16,22]],[300,5,3,0,12,1,0,[4,10,16,19],[6,12,13,17]],[300,0,3,1,9,4,2,[15,18,20,38],[12,13,22,25]],[301,3,1,0,0,2,0,[0,2,10,12],[1,11,17,24]],[301,4,1,1,0,0,3,[0,1,2,10],[6,11,12,17]],[301,4,2,0,1,1,0,[4,9,11,25],[5,6,12,23]],[301,3,2,1,6,3,2,[1,4,6,8],[9,11,16,23]],[302,6,1,0,0,3,0,[1,3,8,15],[0,11,12,28]],[302,2,1,1,4,2,4,[0,1,4,28],[2,3,6,12]],[302,2,2,0,0,2,0,[3,5,11,17],[0,2,6,18]],[302,6,2,1,2,2,3,[0,4,14,16],[2,5,12,18]],[302,2,3,0,9,2,0,[6,13,16,20],[2,7,12,18]],[302,6,3,1,1,2,3,[12,20,22,26],[2,6,11,18]],[303,0,1,0,0,1,0,[2,6,7,17],[0,1,3,11]],[303,1,1,1,0,0,2,[3,10,13,26],[0,7,11,17]],[303,1,2,0,1,3,0,[0,4,5,18],[6,7,16,23]],[303,0,2,1,1,2,4,[0,4,5,9],[3,12,18,23]],[303,0,3,0,5,2,0,[1,3,16,36],[10,11,12,18]],[303,1,3,1,14,3,3,[1,6,11,29],[2,12,16,22]],[304,5,1,0,1,1,0,[1,3,5,8],[0,2,6,23]],[304,3,1,1,0,1,2,[1,4,5,23],[0,11,12,17]],[304,3,2,0,3,1,0,[18,21,27,37],[0,3,6,7]],[304,5,2,1,0,0,2,[7,11,12,19],[0,2,4,18]],[304,5,3,0,2,1,0,[6,9,16,34],[0,2,4,15]],[304,3,3,1,6,1,2,[2,12,19,25],[0,3,6,7]],[305,4,1,0,4,1,0,[2,17,20,23],[0,1,11,28]],[305,7,1,1,4,1,2,[0,3,5,17],[2,8,11,23]],[305,7,2,0,5,2,0,[14,19,21,22],[2,6,12,18]],[305,4,2,1,2,2,3,[6,11,14,19],[3,5,18,22]],[305,4,3,0,1,2,0,[5,8,16,18],[0,12,15,24]],[305,7,3,1,6,0,3,[13,15,30,31],[6,7,12,18]],[315,6,1,0,0,0,0,[1,3,7,27],[0,5,11,17]],[315,0,1,1,0,2,1,[4,5,12,31],[0,3,6,11]],[315,0,2,0,1,0,0,[2,6,7,14],[0,1,16,18,41]],[315,6,2,1,12,2,1,[4,8,14,16],[0,11,12,18]],[315,0,3,0,5,1,0,[0,3,9,19],[11,16,18,20]],[315,6,3,1,6,0,2,[0,2,5,9],[11,12,18,22]],[316,1,1,0,3,1,0,[3,8,10,26],[0,7,11,12]],[316,5,1,1,0,3,2,[2,5,8,17],[1,3,11,23]],[316,1,2,0,4,2,0,[2,11,13,27],[0,4,6,18]],[316,5,2,1,1,1,3,[6,15,18,19],[0,7,13,16]],[316,5,3,0,5,0,0,[3,9,32,34],[0,10,11,16]],[316,1,3,1,11,1,1,[1,7,29,39],[0,4,18,22]],[317,2,1,0,0,1,0,[2,10,12,28],[0,8,11,17]],[317,4,1,1,4,2,2,[0,1,2,31],[8,11,16,28]],[317,2,2,0,1,1,0,[13,15,20,26],[0,3,4,6]],[317,4,2,1,0,2,2,[4,5,9,10],[6,11,17,20]],[318,7,1,0,0,0,0,[1,4,5,7],[0,2,3,23]],[318,3,1,1,1,3,1,[0,3,8,9],[1,2,4,23]],[318,3,2,0,2,1,0,[4,5,14,16],[2,17,21,24]],[318,7,2,1,4,2,2,[8,9,22,24],[2,3,6,12]],[318,7,3,0,14,1,0,[6,13,20,33],[0,3,12,18]],[318,3,3,1,9,3,2,[6,7,13,36],[2,11,12,20]],[319,2,1,0,0,3,0,[4,8,17,28],[0,2,6,11]],[319,5,1,1,4,2,4,[0,2,6,17],[1,8,11,23]],[319,2,2,0,1,3,0,[10,13,21,26],[0,3,6,11]],[319,5,2,1,8,3,4,[4,7,9,29],[1,11,12,18]],[319,2,3,0,6,2,0,[2,5,11,14],[3,9,12,18]],[319,5,3,1,3,1,3,[8,10,15,18],[11,16,20,26]],[320,1,1,0,0,2,0,[1,4,8,23],[0,2,10,11]],[320,4,1,1,1,0,3,[1,3,11,20],[2,5,17,23]],[320,1,2,0,4,2,0,[2,9,11,21],[3,6,13,18]],[320,4,2,1,4,3,3,[0,4,10,12],[2,9,16,24]],[320,4,3,0,8,2,0,[6,14,29,31],[2,5,7,18]],[320,1,3,1,10,3,3,[7,14,22,40],[0,6,12,20]],[321,0,1,0,8,3,0,[1,4,6,11],[0,3,10,17]],[321,7,1,1,8,0,4,[0,1,6,24],[2,10,11,17]],[321,0,2,0,4,2,0,[0,2,9,27],[3,8,10,16]],[321,7,2,1,3,2,3,[4,8,17,20],[2,11,16,23]],[321,0,3,0,7,1,0,[10,14,22,26],[3,7,16,18]],[321,7,3,1,1,2,2,[2,5,12,32],[3,7,10,16]],[322,6,1,0,0,2,0,[1,2,7,27],[0,3,11,17]],[322,3,1,1,0,0,3,[1,4,5,7],[0,2,3,11]],[322,6,2,0,2,1,0,[0,10,14,22],[3,9,18,20]],[322,3,2,1,5,2,2,[0,3,9,28],[6,8,12,16]],[322,6,3,0,9,2,0,[3,11,16,17],[9,12,13,18]],[322,3,3,1,1,3,3,[2,6,13,15],[11,12,19,36]],[336,0,1,0,0,2,0,[1,4,10,26],[0,2,3,7]],[336,3,1,1,0,2,3,[3,5,17,31],[0,7,10,11]],[336,0,2,0,2,2,0,[0,11,14,19],[2,3,18,21]],[336,3,2,1,2,2,3,[9,15,19,21],[2,4,14,22]],[336,0,3,0,1,3,0,[3,6,7,9],[2,12,15,18]],[336,3,3,1,8,2,4,[0,4,10,12],[6,11,33,36]],[337,2,1,0,0,1,0,[1,3,7,23],[2,7,11,17]],[337,1,1,1,0,2,2,[0,4,8,13],[1,2,11,23]],[337,2,2,0,4,2,0,[0,4,9,24],[2,5,12,16]],[337,1,2,1,1,1,3,[3,18,19,29],[1,5,11,16]],[337,1,3,0,2,2,0,[7,11,17,24],[2,6,16,20]],[337,2,3,1,5,2,3,[5,11,12,35],[2,6,18,20]],[337,2,4,0,8,2,0,[10,16,18,25],[2,6,20,26]],[337,1,4,1,3,2,3,[6,12,32,35],[2,10,16,20]],[338,5,1,0,0,1,0,[0,1,3,8],[2,11,17,23]],[338,4,1,1,0,0,2,[1,2,8,23],[0,11,17,28]],[338,5,2,0,10,0,0,[7,9,10,22],[6,11,14,16]],[338,4,2,1,11,2,1,[14,16,19,25],[3,18,21,22]],[338,5,3,0,3,2,0,[6,12,24,33],[2,4,15,18]],[338,4,3,1,3,1,3,[0,4,12,20],[3,6,11,33]],[339,6,1,0,0,0,0,[1,3,8,27],[0,10,11,17]],[339,7,1,1,0,2,1,[3,7,8,12],[0,5,11,23]],[339,7,2,0,6,2,0,[0,1,2,6],[9,11,18,20]],[339,6,2,1,2,3,3,[0,2,12,32],[6,10,16,18]],[339,6,3,0,12,2,0,[4,13,15,16],[5,6,11,18]],[339,7,3,1,11,0,3,[4,14,25,37],[5,11,16,18]],[340,4,1,0,5,1,0,[0,3,5,17],[1,2,10,11]],[340,5,1,1,0,1,2,[0,1,3,6],[2,5,11,17]],[340,5,2,0,3,2,0,[12,15,16,22],[4,14,18,25]],[340,4,2,1,0,2,3,[2,8,9,11],[1,4,6,16]],[340,4,3,0,7,1,0,[6,7,14,21],[15,16,18,19]],[340,5,3,1,7,0,2,[7,9,10,34],[2,5,11,18]],[341,1,1,0,0,2,0,[1,4,7,8],[0,3,11,24]],[341,2,1,1,0,2,3,[1,3,7,24],[2,5,11,17]],[341,2,2,0,2,3,0,[0,4,9,10],[2,6,12,18]],[341,1,2,1,1,2,4,[0,2,13,15],[6,11,17,18]],[341,2,3,0,5,3,0,[5,12,16,21],[2,16,18,21]],[341,1,3,1,3,0,4,[6,11,14,29],[3,5,16,18]],[343,7,1,0,0,2,0,[3,7,8,12],[0,6,11,23]],[343,6,1,1,0,2,3,[3,8,12,27],[0,7,11,17]],[343,6,2,0,6,3,0,[5,7,10,18],[0,6,11,15]],[343,7,2,1,1,0,4,[0,4,9,25],[2,6,18,37]],[343,7,3,0,3,0,0,[5,6,13,26],[2,11,18,20]],[343,6,3,1,7,2,1,[0,6,11,14],[2,4,15,16]],[344,3,1,0,0,0,0,[0,2,8,17],[10,11,24,31]],[344,0,1,1,1,3,1,[1,4,8,10],[0,2,24,36]],[344,0,2,0,4,3,0,[0,16,18,30],[2,3,6,11]],[344,3,2,1,3,0,4,[6,18,19,21],[3,4,11,12]],[364,7,1,0,0,4,0,[3,8,10,17],[0,2,11,23]],[364,4,1,1,0,0,5,[1,4,23,28],[3,11,17,20]],[364,4,2,0,6,2,0,[0,2,12,21],[6,7,9,11]],[364,7,2,1,2,3,3,[6,9,11,21],[0,2,5,12]],[365,5,1,0,0,0,0,[1,2,5,7],[6,11,17,23]],[365,3,1,1,0,2,1,[1,4,7,23],[3,5,11,17]],[365,5,2,0,2,2,0,[0,4,9,25],[3,8,16,21]],[365,3,2,1,1,1,3,[3,11,12,30],[0,2,14,18]],[365,5,3,0,3,0,0,[6,14,15,16],[3,11,12,22]],[365,3,3,1,3,2,1,[0,8,14,16],[2,6,18,22]],[366,0,1,0,0,3,0,[4,10,17,31],[2,3,7,11]],[366,1,1,1,0,2,4,[7,8,17,24],[0,2,3,11]],[366,0,2,0,4,1,0,[2,6,9,11],[0,12,16,18]],[366,1,2,1,6,2,2,[0,3,6,13],[4,11,23,26]],[366,1,3,0,5,0,0,[11,14,15,22],[2,9,12,18]],[366,0,3,1,3,0,1,[0,15,18,25],[5,12,16,20]],[366,0,4,0,6,2,0,[1,3,20,33],[12,16,35,36]],[366,1,4,1,12,1,3,[1,2,31,36],[10,12,19,33]],[367,2,1,0,0,3,0,[3,12,24,28],[0,1,7,11]],[367,6,1,1,0,2,4,[3,6,7,17],[0,1,8,11]],[367,2,2,0,13,4,0,[0,1,4,7],[2,6,18,20]],[367,6,2,1,1,1,5,[4,11,15,18],[0,2,12,16]],[368,0,1,0,0,0,0,[3,8,10,12],[2,11,17,26]],[368,4,1,1,0,1,1,[4,8,10,12],[0,2,11,24]],[368,0,2,0,6,3,0,[1,2,11,21],[4,14,16,18]],[368,4,2,1,9,1,4,[2,9,11,20],[0,1,6,24]],[368,0,3,0,1,2,0,[0,5,14,23],[4,6,9,18]],[368,4,3,1,1,3,3,[1,3,24,29],[0,6,13,23]],[369,2,1,0,0,2,0,[2,17,24,28],[0,7,11,23]],[369,3,1,1,0,0,3,[4,7,8,17],[0,3,11,23]],[369,2,2,0,4,3,0,[0,4,8,13],[3,6,12,16]],[369,3,2,1,1,0,4,[3,6,13,36],[0,2,11,16]],[370,7,1,0,0,2,0,[1,3,10,24],[0,11,12,17]],[370,1,1,1,4,3,3,[1,2,7,10],[3,8,11,24]],[370,1,2,0,2,2,0,[0,4,5,17],[3,8,18,23]],[370,7,2,1,1,0,3,[0,8,9,16],[2,4,18,23]],[371,6,1,0,0,2,0,[0,3,12,27],[1,6,7,11]],[371,5,1,1,0,2,3,[2,5,7,9],[0,1,3,11]],[371,5,2,0,1,1,0,[4,8,14,25],[0,1,6,11]],[371,6,2,1,2,1,2,[5,9,22,33],[2,16,18,21]],[371,6,3,0,1,2,0,[1,2,7,20],[6,10,11,18]],[371,5,3,1,9,2,3,[1,3,16,27],[0,6,11,12]],[371,6,4,0,4,0,0,[8,10,18,30],[4,6,11,16]],[371,5,4,1,7,1,1,[15,17,23,30],[0,6,11,36]],[383,6,1,0,0,2,0,[1,2,5,8],[0,6,11,17]],[383,1,1,1,3,2,3,[0,2,10,12],[7,11,13,24]],[383,6,2,0,8,1,0,[0,3,13,16],[4,12,17,18]],[383,1,2,1,1,3,2,[4,5,8,18],[6,7,11,36]],[383,1,3,0,17,2,0,[6,7,9,22],[3,11,13,24]],[383,6,3,1,3,3,3,[7,10,12,22],[4,18,20,26]],[384,4,1,0,0,0,0,[0,4,11,12],[3,7,17,24]],[384,3,1,1,0,2,1,[0,1,3,31],[6,11,17,24]],[384,3,2,0,7,2,0,[14,15,19,21],[2,6,9,11]],[384,4,2,1,6,3,3,[6,18,21,37],[3,7,8,16]],[384,4,3,0,2,2,0,[1,5,15,24],[2,3,9,13]],[384,3,3,1,10,3,3,[2,8,13,16],[4,12,18,30]],[385,2,1,0,12,3,0,[1,4,6,7],[0,11,23,24]],[385,7,1,1,3,3,4,[3,8,10,17],[6,11,23,24]],[385,2,2,0,0,2,0,[2,5,17,21],[0,11,12,16]],[385,7,2,1,9,3,3,[0,2,6,13],[4,11,12,16]],[385,7,3,0,8,0,0,[16,18,25,30],[4,12,15,21]],[385,2,3,1,9,2,1,[8,14,20,29],[3,12,13,24]],[386,0,1,0,6,0,0,[0,2,6,17],[4,7,10,11]],[386,5,1,1,0,1,1,[2,5,10,17],[0,3,11,24]],[386,0,2,0,4,2,0,[3,7,11,12],[4,10,16,18]],[386,5,2,1,5,3,3,[0,3,9,11],[4,6,7,12]],[387,1,1,0,0,3,0,[1,2,7,19],[11,17,23,24]],[387,3,1,1,0,3,4,[1,4,5,24],[0,3,11,17]],[387,1,2,0,9,1,0,[0,4,6,12],[3,8,13,18]],[387,3,2,1,8,2,2,[0,2,8,13],[6,10,11,18]],[387,1,3,0,14,2,0,[5,8,11,13],[3,15,16,18]],[387,3,3,1,7,2,3,[3,11,17,30],[9,12,15,16]],[388,6,1,0,0,3,0,[1,2,5,8],[0,11,12,17]],[388,4,1,1,0,2,4,[1,2,5,8],[0,11,12,23]],[388,6,2,0,8,3,0,[3,12,16,21],[0,4,9,18]],[388,4,2,1,1,0,4,[0,3,12,16],[6,13,18,24]],[389,5,1,0,0,3,0,[1,2,5,10],[0,3,11,17]],[389,7,1,1,0,2,4,[1,3,20,23],[0,7,11,17]],[389,7,2,0,6,3,0,[6,8,9,21],[0,11,13,15]],[389,5,2,1,3,3,4,[4,13,15,25],[0,6,8,11]],[389,7,3,0,2,2,0,[0,4,11,14],[2,15,16,18]],[389,5,3,1,7,2,3,[0,6,9,16],[3,12,18,22]],[390,0,1,0,4,4,0,[0,1,3,5],[6,8,11,17]],[390,2,1,1,8,1,5,[7,17,27,28],[2,4,12,24]],[390,2,2,0,1,0,0,[0,4,6,13],[2,8,11,23]],[390,0,2,1,1,0,1,[2,6,11,14],[8,12,13,18]],[390,2,3,0,2,0,0,[2,18,20,26],[10,11,12,24]],[390,0,3,1,8,1,1,[10,13,15,26],[7,12,17,18]],[414,1,1,0,0,2,0,[1,3,7,10],[0,2,11,17]],[414,4,1,1,0,2,3,[1,3,5,8],[2,10,11,17]],[414,4,2,0,1,1,0,[0,9,11,19],[2,6,12,16]],[414,1,2,1,7,3,2,[0,4,9,21],[2,6,11,16]],[414,1,3,0,5,4,0,[5,13,26,30],[5,6,11,32]],[414,4,3,1,15,0,5,[13,15,26,35],[2,4,6,18]],[415,0,1,0,0,2,0,[1,4,7,24],[0,3,11,17]],[415,7,1,1,0,0,3,[0,3,5,17],[8,10,11,24]],[415,7,2,0,2,0,0,[4,9,15,22],[6,11,18,21]],[415,0,2,1,1,2,1,[0,2,9,21],[3,6,14,18]],[416,6,1,0,0,1,0,[1,2,5,8],[3,4,11,17]],[416,3,1,1,0,1,2,[2,5,7,17],[0,6,11,23]],[416,3,2,0,11,3,0,[3,6,8,9],[0,1,11,18]],[416,6,2,1,2,2,4,[6,9,19,25],[3,14,18,21]],[416,6,3,0,8,1,0,[4,13,16,30],[0,3,12,18]],[416,3,3,1,5,2,2,[0,1,11,15],[4,12,18,24]],[417,2,1,0,0,2,0,[0,1,2,10],[3,7,11,17]],[417,5,1,1,0,3,3,[0,2,10,12],[1,3,5,17]],[417,2,2,0,1,2,0,[3,6,8,9],[4,5,23,24]],[417,5,2,1,4,1,3,[1,6,8,32],[3,4,15,24]],[417,2,3,0,5,3,0,[7,11,18,35],[4,5,16,33]],[417,5,3,1,1,1,4,[4,13,20,26],[3,7,11,18]],[430,7,1,0,0,1,0,[3,9,20,23],[1,10,11,17]],[430,3,1,1,0,2,2,[1,3,7,23],[0,4,11,17]],[430,7,2,0,4,1,0,[0,2,13,15],[4,8,16,24]],[430,3,2,1,4,2,2,[0,2,8,12],[4,13,16,24]],[431,0,1,0,0,1,0,[0,1,3,10],[2,7,11,12]],[431,6,1,1,0,0,2,[0,2,5,12],[1,3,7,11]],[431,0,2,0,6,2,0,[2,5,7,12],[6,11,18,20]],[431,6,2,1,1,2,3,[3,7,9,10],[1,4,6,18]],[431,0,3,0,7,3,0,[6,14,15,19],[9,11,13,18]],[431,6,3,1,3,1,4,[6,11,13,16],[4,18,26,35]],[432,2,1,0,0,3,0,[0,3,12,28],[2,7,11,17]],[432,4,1,1,0,3,4,[0,1,4,8],[3,11,17,20]],[432,2,2,0,6,2,0,[1,7,15,16],[2,4,6,11]],[432,4,2,1,1,0,3,[2,5,9,10],[6,7,11,16]],[432,2,3,0,5,2,0,[6,8,13,41],[2,4,24,26]],[432,4,3,1,10,0,3,[3,11,13,23],[6,7,16,26]],[434,1,1,0,11,1,0,[4,7,10,17],[2,3,6,23]],[434,5,1,1,2,2,2,[1,2,5,24],[3,7,10,17]],[434,5,2,0,1,3,0,[0,4,8,9],[6,11,12,16]],[434,1,2,1,4,3,4,[5,6,18,36],[0,2,3,8]],[434,1,3,0,3,3,0,[0,2,3,26],[11,12,13,15]],[434,5,3,1,8,2,4,[6,14,16,22],[7,10,11,13]],[434,1,4,0,2,2,0,[9,19,25,42],[11,13,22,35]],[434,5,4,1,3,0,3,[10,12,15,32],[3,11,20,26]]]}</script>
+<script>
+/* ============================================================
+   ツール本体：IJL 2026 秋季レギュラーシーズン サバイバー成績ダッシュボード
+   データ（id="data"）を、画面上部のチームとラウンドで絞り込み、
+   上の数字と4つの図をまとめて描き直す。
+   1行のデータ＝サバイバー側の1回：
+   [試合ID, チーム, ラウンド(1〜3, 4=延長戦), 前後半(0=前半,1=後半), ハンター, 脱出人数,
+    後半の目標脱出人数(0=前半, 1〜4, 5=勝ち不可), ピックしたキャラ[], BANされたキャラ[]]
+   ============================================================ */
+(function () {
+  "use strict";
+  var UI = window.ToolUI;
+  var REDUCED = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  var NS = "http://www.w3.org/2000/svg";
+  var REAL = JSON.parse(document.getElementById("data").textContent);
+  var D = REAL;
+  var st = { team: -1, round: 0 };
+  var RNAME = ["全ラウンド", "1ラウンド", "2ラウンド", "3ラウンド", "延長戦"];
+
+  function $(id) { return document.getElementById(id); }
+  function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
+  function sv(tag, attrs) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); return e; }
+  function pct(v) { return Math.round(v * 100) + "%"; }
+  function teamName() { return st.team < 0 ? "全チーム" : D.teams[st.team]; }
+
+  /* ---- 絞り込み ---- */
+  function rows(team) {
+    return D.halves.filter(function (h) {
+      return (team < 0 || h[1] === team) && (st.round === 0 || h[2] === st.round);
+    });
+  }
+
+  /* ---- 小数の数え上げ（整数は ToolUI.countTo を使う） ---- */
+  function tween(e, to, dg, suf) {
+    if (to == null || isNaN(to)) { e.setAttribute("data-value", "0"); e.textContent = "—"; return; }
+    var from = parseFloat(e.getAttribute("data-value")) || 0;
+    e.setAttribute("data-value", String(to));
+    if (REDUCED || from === to) { e.textContent = to.toFixed(dg) + suf; return; }
+    var t0 = performance.now();
+    (function tick(t) {
+      var p = Math.min(1, (t - t0) / 650), k = 1 - Math.pow(1 - p, 3);
+      e.textContent = (from + (to - from) * k).toFixed(dg) + suf;
+      if (p < 1) requestAnimationFrame(tick);
+    })(t0);
+  }
+
+  /* ---- ツールチップ ---- */
+  var tip = $("tip");
+  function showTip(html, x, y) {
+    tip.innerHTML = html;
+    tip.classList.add("is-on");
+    var w = tip.offsetWidth, h = tip.offsetHeight;
+    var left = Math.min(x + 14, window.innerWidth - w - 8), top = y + 16;
+    if (top + h > window.innerHeight - 8) top = y - h - 12;
+    tip.style.left = Math.max(8, left) + "px";
+    tip.style.top = Math.max(8, top) + "px";
+  }
+  /* ツールチップの中身：見出しと、項目×（チーム／全チーム）の表 */
+  function tt(title, cols, list, sub) {
+    sub = sub || 1;
+    var span = sub > 1 ? ' colspan="' + sub + '"' : "";
+    var h = "<b>" + title + "</b><table class=\"tt\">";
+    if (cols) h += "<tr><th></th>" + cols.map(function (c) { return "<th" + span + ">" + c + "</th>"; }).join("") + "</tr>";
+    list.forEach(function (r) {
+      h += "<tr" + (r.sep ? " class=\"is-sep\"" : "") + "><td>" + r[0] + "</td>" + r.slice(1).map(function (v) {
+        return Array.isArray(v) ? v.map(function (x, i) { return "<td" + (i ? ' class="is-sub"' : "") + ">" + x + "</td>"; }).join("") : "<td" + span + ">" + v + "</td>";
+      }).join("") + "</tr>";
+    });
+    return h + "</table>";
+  }
+  function sepRow(r) { r.sep = true; return r; }
+  function hideTip() { tip.classList.remove("is-on"); }
+  function hover(node, htmlFn) {
+    node.addEventListener("mousemove", function (ev) { showTip(htmlFn(), ev.clientX, ev.clientY); });
+    node.addEventListener("mouseleave", hideTip);
+    node.addEventListener("focus", function () { var r = node.getBoundingClientRect(); showTip(htmlFn(), r.left + r.width / 2, r.top + r.height / 2); });
+    node.addEventListener("blur", hideTip);
+  }
+  window.addEventListener("scroll", hideTip, { passive: true });
+  window.addEventListener("resize", function () { if (fitFont()) scatter(rows(st.team)); });
+
+  /* ---- 行を作り直さずに並べ替える（位置の変化を動きで見せる） ---- */
+  function keyed(box, list, make, upd) {
+    var m = box._m || (box._m = {}), first = {}, keep = {};
+    Object.keys(m).forEach(function (k) { first[k] = m[k].getBoundingClientRect().top; });
+    list.forEach(function (it, i) {
+      var k = String(it.key), e = m[k], isNew = !e;
+      keep[k] = 1;
+      if (!e) {
+        e = m[k] = make(it);
+        e.classList.add("is-new");
+        e.addEventListener("animationend", function () { e.classList.remove("is-new"); });
+      }
+      box.appendChild(e);
+      if (isNew) void e.offsetWidth;
+      upd(e, it, i);
+    });
+    Object.keys(m).forEach(function (k) { if (!keep[k]) { m[k].remove(); delete m[k]; } });
+    if (REDUCED) return;
+    list.forEach(function (it) {
+      var k = String(it.key), e = m[k];
+      if (first[k] == null) return;
+      var dy = first[k] - e.getBoundingClientRect().top;
+      if (Math.abs(dy) < 1) return;
+      e.style.transition = "none";
+      e.style.transform = "translateY(" + dy + "px)";
+      void e.offsetHeight;
+      e.style.transition = "transform .45s var(--ease)";
+      e.style.transform = "";
+    });
+  }
+  function bar(e, cls, left, width) {
+    var b = e.querySelector(cls);
+    b.style.left = (left * 100).toFixed(2) + "%";
+    b.style.width = (width * 100).toFixed(2) + "%";
+  }
+
+  /* ============================================================
+     上の数字
+     ============================================================ */
+  function kpis(r) {
+    var ms = {}, sum = 0, win = 0;
+    r.forEach(function (h) { ms[h[0]] = 1; sum += h[5]; if (h[5] >= 3) win++; });
+    UI.countTo($("kMatch"), Object.keys(ms).length);
+    UI.countTo($("kHalf"), r.length);
+    tween($("kAvg"), r.length ? sum / r.length : NaN, 2, "人");
+    tween($("kWin"), r.length ? win / r.length * 100 : NaN, 0, "%");
+  }
+
+  /* ============================================================
+     散布図：ピック率 × 平均脱出人数
+     ============================================================ */
+  var SVG = $("scatter"), PL = 56, PT = 16, PS = 440;
+  function X(v) { return PL + v * PS; }
+  function Y(v) { return PT + (4 - v) / 4 * PS; }
+  var gPts;
+  (function axes() {
+    for (var i = 0; i <= 8; i++) {
+      var gx = X(i / 8), gy = Y(i / 2);
+      SVG.appendChild(sv("line", { x1: gx, y1: PT, x2: gx, y2: PT + PS, "class": "grid" }));
+      SVG.appendChild(sv("line", { x1: PL, y1: gy, x2: PL + PS, y2: gy, "class": "grid" }));
+      if (i % 2 === 0) {
+        var tx = sv("text", { x: gx, y: PT + PS + 18, "class": "tick", "text-anchor": "middle" }); tx.textContent = (i * 12.5) + "%"; SVG.appendChild(tx);
+        var ty = sv("text", { x: PL - 9, y: gy + 4, "class": "tick", "text-anchor": "end" }); ty.textContent = (i / 2) + "人"; SVG.appendChild(ty);
+      }
+    }
+    SVG.appendChild(sv("rect", { x: PL, y: PT, width: PS, height: PS, "class": "frame" }));
+    SVG.appendChild(sv("line", { x1: X(0.5), y1: PT, x2: X(0.5), y2: PT + PS, "class": "split" }));
+    SVG.appendChild(sv("line", { x1: PL, y1: Y(2), x2: PL + PS, y2: Y(2), "class": "split" }));
+    var ax = sv("text", { x: PL + PS / 2, y: PT + PS + 42, "class": "axis", "text-anchor": "middle" }); ax.textContent = "ピック率"; SVG.appendChild(ax);
+    var ay = sv("text", { x: 14, y: PT + PS / 2, "class": "axis", "text-anchor": "middle", transform: "rotate(-90 14 " + (PT + PS / 2) + ")" }); ay.textContent = "平均脱出人数"; SVG.appendChild(ay);
+    gPts = sv("g", {});
+    SVG.appendChild(gPts);
+  })();
+  var pts = {};
+  /* スマホ幅では図が縮むので、図の中の文字を大きくする（名前の置き場所もこの大きさで探す） */
+  var FS = 11;
+  function fitFont() {
+    var w = SVG.getBoundingClientRect().width || 520, fs = w < 440 ? 17 : 11;
+    SVG.classList.toggle("is-narrow", fs > 11);
+    var changed = fs !== FS; FS = fs; return changed;
+  }
+
+  function textW(s) { var w = 0; for (var i = 0; i < s.length; i++) w += s.charCodeAt(i) > 255 ? FS : FS * 0.6; return w; }
+  function hit(a, b) { return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h; }
+
+  function scatter(r) {
+    var tm = {}, cnt = {}, sum = {}, set = {};
+    r.forEach(function (h) {
+      var key = h[0] + "-" + h[1];
+      tm[key] = 1;
+      h[7].forEach(function (c) {
+        cnt[c] = (cnt[c] || 0) + 1; sum[c] = (sum[c] || 0) + h[5];
+        (set[c] || (set[c] = {}))[key] = 1;
+      });
+    });
+    var den = Object.keys(tm).length;
+    var items = Object.keys(cnt).map(function (c) {
+      c = +c;
+      return { c: c, name: D.chars[c], n: cnt[c], avg: sum[c] / cnt[c], rate: Object.keys(set[c]).length / den, tm: Object.keys(set[c]).length, den: den };
+    }).sort(function (a, b) { return b.n - a.n || a.c - b.c; });
+    var maxN = items.length ? items[0].n : 1;
+    items.forEach(function (it) { it.x = X(it.rate); it.y = Y(it.avg); it.r = 3.5 + 10.5 * Math.sqrt(it.n / maxN); });
+
+    /* 名前の置き場所：使った回数の多い順に、ほかの名前と点に重ならない位置を探す */
+    var boxes = items.map(function (it) { return { x: it.x - it.r, y: it.y - it.r, w: it.r * 2, h: it.r * 2, c: it.c }; });
+    fitFont();
+    var placed = [];
+    var LH = FS + 2;
+    items.forEach(function (it) {
+      var w = textW(it.name), r0 = it.r;
+      var cands = [
+        { dx: r0 + 4, dy: FS * 0.36, a: "start", b: { x: it.x + r0 + 3, y: it.y - LH / 2, w: w + 2, h: LH } },
+        { dx: -r0 - 4, dy: FS * 0.36, a: "end", b: { x: it.x - r0 - 5 - w, y: it.y - LH / 2, w: w + 2, h: LH } },
+        { dx: 0, dy: -r0 - 4, a: "middle", b: { x: it.x - w / 2, y: it.y - r0 - 4 - LH, w: w, h: LH } },
+        { dx: 0, dy: r0 + FS + 2, a: "middle", b: { x: it.x - w / 2, y: it.y + r0 + 2, w: w, h: LH } }
+      ];
+      it.lab = null;
+      for (var i = 0; i < cands.length && !it.lab; i++) {
+        var b = cands[i].b, ok = b.x >= PL - 4 && b.x + b.w <= PL + PS + 22 && b.y >= PT - 6 && b.y + b.h <= PT + PS + 2;
+        for (var j = 0; ok && j < placed.length; j++) if (hit(b, placed[j])) ok = false;
+        for (j = 0; ok && j < boxes.length; j++) if (boxes[j].c !== it.c && hit(b, boxes[j])) ok = false;
+        if (ok) { it.lab = cands[i]; placed.push(b); }
+      }
+    });
+
+    var keep = {};
+    items.forEach(function (it) {
+      keep[it.c] = 1;
+      var g = pts[it.c], isNew = !g;
+      if (!g) {
+        g = pts[it.c] = sv("g", { "class": "pt is-gone", tabindex: "0" });
+        g.appendChild(sv("circle", { cx: 0, cy: 0, r: 0 }));
+        g.appendChild(sv("text", {}));
+        g.style.transform = "translate(" + it.x + "px," + it.y + "px)";
+        hover(g, function () {
+          var d = g._d;
+          return tt(d.name, [d.team], [
+            ["ピック率", pct(d.rate)],
+            ["ピックした試合", d.tm + " / " + d.den + "試合"],
+            ["使った回数", d.n + "回"],
+            sepRow(["使った回の平均脱出人数", d.avg.toFixed(2) + "人"])
+          ]);
+        });
+        gPts.appendChild(g);
+        void g.getBoundingClientRect();
+      }
+      it.team = teamName();
+      g._d = it;
+      g.setAttribute("aria-label", it.name + "、ピック率" + pct(it.rate) + "、平均脱出人数" + it.avg.toFixed(2) + "人、" + it.n + "回");
+      g.classList.remove("is-gone");
+      g.classList.toggle("is-team", st.team >= 0);
+      g.style.transform = "translate(" + it.x.toFixed(1) + "px," + it.y.toFixed(1) + "px)";
+      g.firstChild.setAttribute("r", it.r.toFixed(1));
+      var t = g.lastChild, lab = it.lab || { dx: it.r + 4, dy: 4, a: "start" };
+      t.textContent = it.name;
+      t.setAttribute("x", lab.dx.toFixed(1)); t.setAttribute("y", lab.dy.toFixed(1)); t.setAttribute("text-anchor", lab.a);
+      t.style.opacity = it.lab ? 1 : 0;
+    });
+    /* 大きい点を下に、小さい点を上に重ねる */
+    items.forEach(function (it) { gPts.appendChild(pts[it.c]); });
+    Object.keys(pts).forEach(function (c) { if (!keep[c]) { pts[c].classList.add("is-gone"); pts[c].firstChild.setAttribute("r", "0"); } });
+    $("eScatter").hidden = items.length > 0;
+    SVG.style.display = items.length ? "" : "none";
+    $("lgScatter").className = st.team >= 0 ? "is-team" : "";
+    $("lgScatterName").textContent = teamName();
+  }
+
+  /* ============================================================
+     対戦ハンター別のサバイバー勝率
+     ============================================================ */
+  function aggHunter(r) {
+    var o = {};
+    r.forEach(function (h) {
+      var a = o[h[4]] || (o[h[4]] = { n: 0, w: 0, e: [0, 0, 0, 0, 0] });
+      a.n++; a.e[h[5]]++; if (h[5] >= 3) a.w++;
+    });
+    return o;
+  }
+  var ESC_SW = { 4: "sg4", 3: "sg3", 2: "sg2", 1: "sg1", 0: "sg0" };
+  function hunterTip(d) {
+    var vs = d.t ? [d.t, d.a] : [d.a], cols = d.t ? [teamName(), "全チーム"] : ["全チーム"];
+    var list = [
+      ["勝率"].concat(vs.map(function (v) { return pct(v.w / v.n); })),
+      ["対戦数"].concat(vs.map(function (v) { return v.n + "戦"; }))
+    ];
+    [4, 3, 2, 1, 0].forEach(function (k, i) {
+      var r = ['<i class="' + ESC_SW[k] + '"></i>' + k + "逃げ"].concat(vs.map(function (v) { return [v.e[k] + "回", pct(v.e[k] / v.n)]; }));
+      list.push(i === 0 ? sepRow(r) : r);
+    });
+    return tt(d.name, cols, list, 2);
+  }
+  function hunter() {
+    var A = aggHunter(rows(-1)), T = st.team >= 0 ? aggHunter(rows(st.team)) : null;
+    var base = T || A;
+    var list = Object.keys(base).map(Number).sort(function (a, b) { return A[b].n - A[a].n || a - b; }).map(function (k) {
+      return { key: k, name: D.hunters[k], a: A[k], t: T ? T[k] : null };
+    });
+    keyed($("hunter"), list, function () {
+      var e = el("div", "hb", '<span class="nm"></span><span class="track"><i class="sg sg4"></i><i class="sg sg3"></i><i class="sg sg2"></i><i class="sg sg1"></i><i class="sg sg0"></i><i class="mark"></i></span><span class="vl"></span><span class="ct"></span>');
+      hover(e, function () { return hunterTip(e._d); });
+      return e;
+    }, function (e, d) {
+      e._d = d;
+      var v = d.t || d.a, ra = d.a.w / d.a.n, left = 0, segs = e.querySelectorAll(".sg"), last = -1;
+      e.querySelector(".nm").textContent = d.name;
+      [4, 3, 2, 1, 0].forEach(function (k, i) {
+        var w = v.e[k] / v.n;
+        segs[i].style.left = (left * 100).toFixed(2) + "%";
+        segs[i].style.width = (w * 100).toFixed(2) + "%";
+        if (w > 0) last = i;
+        left += w;
+      });
+      Array.prototype.forEach.call(segs, function (g, i) { g.classList.toggle("is-last", i === last); });
+      var mk = e.querySelector(".mark");
+      mk.style.left = (ra * 100).toFixed(2) + "%";
+      mk.style.opacity = d.t ? 1 : 0;
+      e.querySelector(".vl").textContent = pct(v.w / v.n);
+      e.querySelector(".ct").textContent = v.n + "戦";
+    });
+    $("eHunter").hidden = list.length > 0;
+    $("lgHunter").hidden = st.team < 0;
+  }
+
+  /* ============================================================
+     BANPICKランキング 上位20（サバイバーのみ）
+     ============================================================ */
+  function rankData(r) {
+    /* 回数はサバイバー側の回ごとに数える。率は散布図のピック率と同じく試合ごとに数える：
+       チームの試合のうち、どこかのラウンドで1回でもピック（BAN）された試合の割合 */
+    var p = {}, b = {}, tm = {}, mp = {}, mb = {};
+    function mark(o, c, key) { (o[c] || (o[c] = {}))[key] = 1; }
+    r.forEach(function (h) {
+      var key = h[0] + "-" + h[1];
+      tm[key] = 1;
+      h[7].forEach(function (c) { p[c] = (p[c] || 0) + 1; mark(mp, c, key); });
+      h[8].forEach(function (c) { b[c] = (b[c] || 0) + 1; mark(mb, c, key); });
+    });
+    function cnt(o, c) { return o[c] ? Object.keys(o[c]).length : 0; }
+    var den = Object.keys(tm).length;
+    return D.chars.map(function (n, c) {
+      return { key: c, name: n, p: p[c] || 0, b: b[c] || 0, mP: cnt(mp, c), mB: cnt(mb, c), den: den };
+    });
+  }
+  function rankRow(box, list, kind) {
+    var isPick = kind === "pick", mx = list.length ? list[0].b : 1;
+    keyed($(box), list, function () {
+      var e = el("div", "hb", '<span class="rk"></span><span class="nm"></span><span class="track"><i class="bar' + (isPick ? " is-pick" : "") + '"></i></span><span class="vl"></span><span class="ct"></span>');
+      hover(e, function () {
+        var d = e._d, team = teamName();
+        return isPick ? tt(d.name, [team], [
+          ["ピック率", pct(d.mP / d.den)],
+          ["ピックした試合", d.mP + " / " + d.den + "試合"],
+          ["ピック回数", d.p + "回"]
+        ]) : tt(d.name, [team], [
+          ["BANされた回数", d.b + "回"],
+          ["BANされた試合", d.mB + " / " + d.den + "試合"],
+          ["BAN率", pct(d.mB / d.den)]
+        ]);
+      });
+      return e;
+    }, function (e, d, i) {
+      e._d = d;
+      e.querySelector(".rk").textContent = i + 1;
+      e.querySelector(".nm").textContent = d.name;
+      bar(e, ".bar", 0, isPick ? d.mP / d.den : d.b / mx);
+      e.querySelector(".vl").textContent = isPick ? pct(d.mP / d.den) : d.b + "回";
+      e.querySelector(".ct").textContent = isPick ? d.p + "回" : pct(d.mB / d.den);
+    });
+  }
+  function ranks(r) {
+    var all = rankData(r);
+    var pk = all.filter(function (d) { return d.mP > 0; })
+      .sort(function (a, b) { return b.mP - a.mP || b.p - a.p || a.key - b.key; }).slice(0, 20);
+    var bn = all.filter(function (d) { return d.b > 0; })
+      .sort(function (a, b) { return b.b - a.b || b.mB - a.mB || a.key - b.key; }).slice(0, 20);
+    rankRow("pickRank", pk, "pick");
+    rankRow("banRank", bn, "ban");
+    $("ePick").hidden = pk.length > 0;
+    $("eBan").hidden = bn.length > 0;
+  }
+
+  /* ============================================================
+     後半サバイバー時のセット取得率（前半の吊り数別）
+     ============================================================ */
+  function aggSets(r) {
+    var o = {};
+    r.forEach(function (h) {
+      if (h[3] !== 1 || h[6] < 1 || h[6] > 4) return;
+      var a = o[h[6]] || (o[h[6]] = { n: 0, w: 0 }); a.n++; if (h[5] >= h[6]) a.w++;
+    });
+    return o;
+  }
+  function sets() {
+    var A = aggSets(rows(-1)), T = st.team >= 0 ? aggSets(rows(st.team)) : null, any = false;
+    var list = [1, 2, 3, 4].map(function (tg) {
+      var a = A[tg] || { n: 0, w: 0 }, t = T ? (T[tg] || { n: 0, w: 0 }) : null;
+      if ((t || a).n) any = true;
+      return { key: tg, a: a, t: t };
+    });
+    keyed($("sets"), list, function (d) {
+      var e = el("div", "hb", '<span class="nm">前半' + (5 - d.key) + '吊り<small>' + d.key + '逃げで勝ち</small></span><span class="track"><i class="bar"></i><i class="mark"></i></span><span class="vl"></span><span class="ct"></span>');
+      hover(e, function () {
+        var x = e._d, vs = x.t ? [x.t, x.a] : [x.a], cols = x.t ? [teamName(), "全チーム"] : ["全チーム"];
+        return tt("前半" + (5 - x.key) + "吊りのあと、" + x.key + "逃げで勝ち", cols, [
+          ["セット取得率"].concat(vs.map(function (v) { return v.n ? pct(v.w / v.n) : "—"; })),
+          ["セットを取った回数"].concat(vs.map(function (v) { return v.w + " / " + v.n + "回"; }))
+        ]);
+      });
+      return e;
+    }, function (e, d) {
+      e._d = d;
+      var v = d.t || d.a, rv = v.n ? v.w / v.n : 0;
+      e.querySelector(".bar").classList.toggle("is-team", !!d.t);
+      bar(e, ".bar", 0, rv);
+      var mk = e.querySelector(".mark");
+      mk.style.left = (d.a.n ? d.a.w / d.a.n * 100 : 0).toFixed(2) + "%";
+      mk.style.opacity = d.t && d.a.n ? 1 : 0;
+      e.querySelector(".vl").textContent = v.n ? pct(rv) : "—";
+      e.querySelector(".ct").textContent = v.w + "/" + v.n;
+    });
+    $("eSets").hidden = any;
+    $("sets").style.display = any ? "" : "none";
+    $("lgSets").hidden = st.team < 0;
+  }
+
+  /* ============================================================
+     まとめて描き直す
+     ============================================================ */
+  function render() {
+    hideTip();
+    var r = rows(st.team);
+    kpis(r);
+    scatter(r);
+    hunter();
+    ranks(r);
+    sets();
+    Array.prototype.forEach.call(document.querySelectorAll(".lgTeam"), function (e) { e.textContent = teamName(); });
+    var s = $("status");
+    if (r.length) {
+      s.className = "status";
+      s.textContent = teamName() + "・" + RNAME[st.round] + "を表示しています。サバイバー側" + r.length + "試合分の記録です。";
+    } else {
+      s.className = "status is-warn";
+      s.textContent = teamName() + "・" + RNAME[st.round] + "の記録はありません。";
+    }
+  }
+
+  function press(group, btn) {
+    Array.prototype.forEach.call(group.querySelectorAll("button"), function (b) { b.setAttribute("aria-pressed", b === btn ? "true" : "false"); });
+  }
+  $("fTeam").addEventListener("click", function (ev) {
+    var b = ev.target.closest("button"); if (!b) return;
+    st.team = +b.getAttribute("data-team"); press(this, b); render();
+  });
+  $("fRound").addEventListener("click", function (ev) {
+    var b = ev.target.closest("button"); if (!b) return;
+    st.round = +b.getAttribute("data-round"); press(this, b); render();
+  });
+
+  render();
+})();
+
+</script>
+
+<script>
+/* 表示の切り替え（2/2）：差し色のボタンとナイトモードのボタン。書き換えない */
+(function(){
+  var r=document.documentElement,k="docs.display.";
+  function set(n,v){try{localStorage.setItem(k+n,v);}catch(e){}}
+  var sws=[].slice.call(document.querySelectorAll(".ds-sw")),mode=document.querySelector(".ds-mode");
+  function setPop(p){
+    r.setAttribute("data-pop",p);
+    sws.forEach(function(b){b.setAttribute("aria-pressed",String(b.getAttribute("data-pop")===p));});
+  }
+  setPop(r.getAttribute("data-pop")||"mint");
+  sws.forEach(function(b){b.addEventListener("click",function(){var p=b.getAttribute("data-pop");setPop(p);set("pop",p);});});
+  function label(){
+    if(!mode)return;
+    var d=r.getAttribute("data-mode")==="dark";
+    mode.setAttribute("aria-pressed",String(d));
+    mode.title=d?"明るい表示に戻す":"ナイトモードにする";
+  }
+  label();
+  if(mode)mode.addEventListener("click",function(){
+    var d=r.getAttribute("data-mode")!=="dark";
+    r.setAttribute("data-mode",d?"dark":"light");set("theme",d?"dark":"light");label();
+  });
+  if(window.matchMedia){
+    var mq=matchMedia("(prefers-color-scheme: dark)");
+    var follow=function(e){
+      var saved=null;try{saved=localStorage.getItem(k+"theme");}catch(x){}
+      if(!saved){r.setAttribute("data-mode",e.matches?"dark":"light");label();}
+    };
+    if(mq.addEventListener)mq.addEventListener("change",follow);else if(mq.addListener)mq.addListener(follow);
+  }
+})();
+</script>
+</body>
+</html>
