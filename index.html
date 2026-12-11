@@ -994,7 +994,7 @@ html[data-mode="dark"]:root{--line:#46524E;--line-soft:#2C3633}
 .rk-ctl .dd-btn{min-width:12em}
 .rk-ctl .rk-few{margin-left:auto}.rk-ctl .rk-few .fgroup-label{min-width:0}
 .rk-ctl #dRole .dd-btn{min-width:9em}
-#gRole .fgroup-label,#gChar .fgroup-label{min-width:0}
+#gRole .fgroup-label,#gChar .fgroup-label,#gHChar .fgroup-label{min-width:0}
 @media (max-width:760px){#gRole .fgroup-label,#gChar .fgroup-label,.rk-ctl .rk-few .fgroup-label{min-width:5.6em}.rk-ctl .rk-few{margin-left:0}}
 .rk-ctl .rmap-tg{margin-left:0}
 .dd-v .dd-ph{color:var(--ink-3);font-weight:700}
@@ -1370,6 +1370,7 @@ html[data-mode="dark"] .ptab .badge{background:#81D8D0;color:#0d1a19}
         </div>
         <div class="rk-ctl">
           <div class="fgroup"><span class="fgroup-label" id="lbRkH">ハンター</span><div class="dd" id="dRkH"><button type="button" class="dd-btn" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="lbRkH dRkHV"><span class="dd-v" id="dRkHV"></span><i class="dd-chev" aria-hidden="true"></i></button><ul class="dd-list" role="listbox" aria-labelledby="lbRkH" tabindex="-1"></ul></div></div>
+          <div class="fgroup" id="gHChar"><span class="fgroup-label" id="lbHChar">キャラ</span><div class="dd dd-multi" id="dHChar"><button type="button" class="dd-btn" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="lbHChar dHCharV"><span class="dd-v" id="dHCharV"></span><i class="dd-chev" aria-hidden="true"></i></button><ul class="dd-list" role="listbox" aria-multiselectable="true" aria-labelledby="lbHChar" tabindex="-1"></ul></div></div>
         </div>
         <div class="rmap" id="rmap" hidden><table class="rmap-t"><tbody><tr><th>解読</th><td>作曲家・レディ・ファウロ・冒険家・ポストマン・囚人・機械技師・弁護士・心眼</td></tr><tr><th>補助</th><td>占い師・バーメイド・祭司・心理学者・医師・納棺師・昆虫学者</td></tr><tr><th>サブ救助</th><td>航空エンジニア・気象学者・幸運児・マイムアーティスト・人形師・幻灯師・闘牛士・患者・空軍・応援団・マジシャン・調香師・庭師・火災調査員・玩具職人・曲芸師</td></tr><tr><th>メイン救助</th><td>墓守・一等航海士・脱出マスター・傭兵</td></tr><tr><th>粘着</th><td>弓使い・骨董商・呪術師・探鉱者・小説家</td></tr><tr><th>メイン救助&粘着</th><td>泣きピエロ・野人・オフェンス</td></tr></tbody></table></div>
         <div class="prank" id="prank"></div>
@@ -2665,10 +2666,11 @@ html[data-mode="dark"] .ptab .badge{background:#81D8D0;color:#0d1a19}
   }
   function playerRecs(byRole) {
     var recs = D.players.map(function () { return []; });
-    /* byRole のとき（選手ランキング）、サバイバーの記録は役割とキャラの絞り込みに合う回だけを使う（ハンターには効かない） */
+    /* byRole のとき（選手ランキング）は、サバイバーは役割とキャラ、ハンターはハンターキャラの絞り込みに合う回だけを使う */
     var any = anyChar();
     D.sp.forEach(function (x) { if (inRound(x[0]) && (!byRole || (any ? charSel[x[2]] : roleOn[x[9]]))) recs[x[1]].push(x); });
-    D.hpl.forEach(function (pi, hi) { if (inRound(hi)) recs[pi].push(hi); });
+    var anyH = Object.keys(hchSel).length > 0;
+    D.hpl.forEach(function (pi, hi) { if (inRound(hi) && (!byRole || !anyH || hchSel[D.halves[hi][4]])) recs[pi].push(hi); });
     return recs;
   }
   function topList(m) {
@@ -2844,12 +2846,32 @@ html[data-mode="dark"] .ptab .badge{background:#81D8D0;color:#0d1a19}
     var sel = SCH.filter(function (c) { return charSel[c]; }).map(function (c) { return D.chars[c]; });
     $("dCharV").textContent = namesText(sel, !any, "キャラを選択");
   });
+  /* ハンターのキャラ：使われた回数の多い順。「すべて」を押すと選択を解く */
+  var hchSel = {};
+  (function () {
+    var hu = {};
+    D.halves.forEach(function (h) { hu[h[4]] = (hu[h[4]] || 0) + 1; });
+    var order = Object.keys(hu).map(Number).sort(function (a, b) { return hu[b] - hu[a] || a - b; });
+    $("dHChar").querySelector(".dd-list").innerHTML = '<li role="option" id="dHChar-all" data-v="-1" aria-selected="true">すべて</li>' +
+      order.map(function (c, k) { return '<li role="option" id="dHChar-' + c + '" data-v="' + c + '" aria-selected="false"' + (k === 0 ? ' class="is-sep"' : "") + ">" + D.hunters[c] + "</li>"; }).join("");
+    window.__hchOrder = order;
+  })();
+  var ddHChar = multiDD("dHChar", function (c) {
+    if (c < 0) hchSel = {}; else if (hchSel[c]) delete hchSel[c]; else hchSel[c] = true;
+    team();
+  }, function (opts) {
+    var any = Object.keys(hchSel).length > 0;
+    opts.forEach(function (o) { var c = +o.dataset.v; o.setAttribute("aria-selected", (c < 0 ? !any : !!hchSel[c]) ? "true" : "false"); });
+    var sel = window.__hchOrder.filter(function (c) { return hchSel[c]; }).map(function (c) { return D.hunters[c]; });
+    $("dHCharV").textContent = namesText(sel, !any, "キャラを選択");
+  });
   function prank(recs, aggs) {
     /* 役割・キャラと対応表は、サバイバーの指標のときだけ出す */
     $("gRole").hidden = $("gChar").hidden = $("rmapTg").hidden = rk.r === 1;
     if (rk.r === 1) { $("rmap").hidden = true; $("rmapTg").setAttribute("aria-expanded", "false"); }
+    $("gHChar").hidden = rk.r === 0;
     var MET = rk.r ? HMET : SMET, m = MET.filter(function (x) { return x.k === rk.k; })[0], list = [];
-    ddRole.update(); ddChar.update();
+    ddRole.update(); ddChar.update(); ddHChar.update();
     D.players.forEach(function (p, i) {
       if (p[2] !== rk.r || (st.team >= 0 && p[1] !== st.team) || !aggs[i].n || (prFew && aggs[i].n < minUse())) return;
       list.push({ i: i, v: aggs[i][rk.k], n: aggs[i].n });
