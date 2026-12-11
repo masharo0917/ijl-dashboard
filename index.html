@@ -1128,6 +1128,8 @@ html[data-mode="dark"] .ptab .badge{background:#81D8D0;color:#0d1a19}
 .filterbar .tabs{flex:0 0 auto;padding:0;border:0;margin:0}
 .fgroups{display:flex;flex-wrap:wrap;align-items:center;gap:10px 10px;min-width:0;padding-left:10px;border-left:1px solid var(--line)}
 @media (max-width:1080px){.filterbar{flex-wrap:wrap}.fgroups{padding-left:0;border-left:0}.brand{width:100%;justify-content:center;padding:0 40px;border:0}.filterbar{position:sticky}.filterbar>.display{position:absolute;top:8px;right:16px}}
+/* スマホ幅では上部に固定しない（画面が狭く、固定すると本文が見えにくいため） */
+@media (max-width:760px){.filterbar{position:relative;top:auto}}
 .dash[hidden]{display:none}
 /* 4列・2列のキャラ別 */
 .ch-head.c4,.chars.c4 .hb{grid-template-columns:11.5em repeat(4,minmax(0,1fr))}
@@ -1260,6 +1262,20 @@ html[data-mode="dark"] .ptab .badge{background:#81D8D0;color:#0d1a19}
   .chars.c4 .mt{grid-template-columns:minmax(0,1fr) 3.3em;gap:3px;font-size:11px}
   .chars .mt b{white-space:nowrap}
   .tteam{font-size:12px}.tteam th{font-size:10.5px;padding:5px 4px}.tteam td{padding:8px 4px}
+}
+/* スマホ幅：文字と余白を一回り小さくして、圧迫感を減らす */
+@media (max-width:760px){
+  .app-title{font-size:12.5px}
+  .filterbar .tab{font-size:12px;padding:5px 12px}
+  .filterbar .fgroup-label{font-size:11px}
+  .dd-btn{font-size:12.5px;padding:5px 14px}
+  .dd-list li{font-size:12.5px;padding:8px 12px 8px 32px}
+  .dash .panel-head{padding:9px 14px}
+  .dash .panel-title,.dash .panel-head .ptoggle{font-size:13px}
+  .dash .btn.ch-more{font-size:12.5px}
+  .notes{grid-template-columns:3.6em minmax(0,1fr);gap:6px 10px;font-size:12px;line-height:1.7}
+  .notes dd{margin-bottom:0}
+  .notes a{display:inline-block;padding:4px 0;margin:-4px 0}
 }
 @media (prefers-reduced-motion:reduce){
   .dd-list,.dd-chev,.dd-btn{transition:none!important}
@@ -2553,7 +2569,7 @@ html[data-mode="dark"] .ptab .badge{background:#81D8D0;color:#0d1a19}
 
       /* 名前は右・左・上・下の順に、ほかの名前と重ならない位置に置く */
       /* スマホ幅では図が縮むので、名前を大きくする */
-      var fs = window.matchMedia("(max-width:760px)").matches ? 21 : 13, w = D.teams[i].length * fs * 0.68 + 4;
+      var fs = window.matchMedia("(max-width:760px)").matches ? 16 : 13, w = D.teams[i].length * fs * 0.68 + 4;
       var cand = [[fs, fs * 0.4, "start"], [-fs, fs * 0.4, "end"], [0, -fs * 1.1, "middle"], [0, fs * 1.9, "middle"]], pick = cand[0];
       for (var c = 0; c < cand.length; c++) {
         var cx = x + cand[c][0] - (cand[c][2] === "end" ? w : cand[c][2] === "middle" ? w / 2 : 0), box = { x: cx, y: y + cand[c][1] - fs * 0.9, w: w, h: fs * 1.1 };
@@ -3048,6 +3064,8 @@ html[data-mode="dark"] .ptab .badge{background:#81D8D0;color:#0d1a19}
     return api;
   }
   document.addEventListener("click", function () { if (ddOpen) ddOpen.close(); });
+  /* スマホなど指で操作する端末では、外部へのリンクを同じ画面で開く（アプリ内のブラウザでは新しいタブが開けないことがあるため） */
+  if (window.matchMedia("(hover:none)").matches) Array.prototype.forEach.call(document.querySelectorAll('a[target="_blank"]'), function (a) { a.removeAttribute("target"); });
 
   function press(group, btn) {
     Array.prototype.forEach.call(group.querySelectorAll("button"), function (b) { b.setAttribute("aria-pressed", b === btn ? "true" : "false"); });
